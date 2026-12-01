@@ -226,7 +226,7 @@ export default function StorageBooking() {
           <div className="mt-3 grid grid-cols-2 gap-2">
             <div className="rounded-xl p-2.5 text-center" style={{ background: 'rgba(255,255,255,0.15)' }}>
               <p className="font-bold">$5/箱/周</p>
-              <p className="text-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>≤5周（短期）</p>
+              <p className="text-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>&lt;5周（短期）</p>
             </div>
             <div className="rounded-xl p-2.5 text-center" style={{ background: 'rgba(255,255,255,0.15)' }}>
               <p className="font-bold">$10/件/周</p>
@@ -234,7 +234,7 @@ export default function StorageBooking() {
             </div>
           </div>
           <div className="mt-2 rounded-xl px-3 py-2 text-xs" style={{ background: 'rgba(255,255,255,0.18)' }}>
-            🎁 <strong>长期优惠</strong>：寄存 &gt;5 周降至 纸箱 $4 / 家具 $8，{FREE_SUPPLIES_LABEL} <strong>免费提供</strong>（{SUPPLIES_NOTICE}）
+            🎁 <strong>长期优惠</strong>：寄存 ≥5 周降至 纸箱 $4 / 家具 $8，{FREE_SUPPLIES_LABEL} <strong>免费提供</strong>（{SUPPLIES_NOTICE}）
           </div>
         </div>
 
@@ -285,7 +285,7 @@ export default function StorageBooking() {
               约 {weeks} 周 · {fee.short ? '短期价' : '长期优惠价'}
             </p>
             <p className="text-xs mt-0.5" style={{ color: 'rgba(160,48,80,0.5)' }}>
-              {fee.short ? '≤5周按短期计费' : '>5周按长期优惠计费'}
+              {fee.short ? '<5周按短期计费' : '≥5周按长期优惠计费'}
             </p>
           </div>
 

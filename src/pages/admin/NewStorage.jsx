@@ -133,7 +133,7 @@ export default function NewStorage() {
             <div className="bg-blue-50 rounded-xl px-3 py-2 text-sm text-blue-700">
               寄存期：约 <strong>{weeks}</strong> 周
               <span className="ml-2 text-blue-500 text-xs">
-                {shortTerm ? '（≤5周，短期价格）' : '（>5周，长期价格）'}
+                {shortTerm ? '（<5周，短期价格）' : '（≥5周，长期价格）'}
               </span>
             </div>
           )}
@@ -161,12 +161,12 @@ export default function NewStorage() {
         {/* 计费（按周，阶梯价格） */}
         <Section title="费用估算">
           <div className="bg-gray-50 rounded-xl px-3 py-2.5 text-xs text-gray-500 space-y-0.5">
-            <div className="flex justify-between"><span>≤ 5周（短期）</span><span>纸箱 $5/件/周　家具 $10/件/周</span></div>
-            <div className="flex justify-between"><span>&gt; 5周（长期）</span><span>纸箱 $4/件/周　家具 $8/件/周　+ 免费物资</span></div>
+            <div className="flex justify-between"><span>&lt; 5周（短期）</span><span>纸箱 $5/件/周　家具 $10/件/周</span></div>
+            <div className="flex justify-between"><span>≥ 5周（长期）</span><span>纸箱 $4/件/周　家具 $8/件/周　+ 免费物资</span></div>
           </div>
           {freeSupplies && (form.boxes > 0 || form.furniture > 0) && (
             <div className="bg-green-50 border border-green-200 rounded-xl px-3 py-2 text-sm text-green-700">
-              ✅ 此订单 &gt;5 周，{FREE_SUPPLIES_LABEL} 免费 · {SUPPLIES_NOTICE}
+              ✅ 此订单 ≥5 周，{FREE_SUPPLIES_LABEL} 免费 · {SUPPLIES_NOTICE}
             </div>
           )}
 
