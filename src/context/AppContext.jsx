@@ -76,6 +76,8 @@ const STORAGE_COLUMNS = new Set([
   'depositScreenshot','paymentStatus','notes','requestedMaterials','photos','hasVideo',
   'assignedTo','assignedWorkers','dispatchedAt','confirmedAt','confirmChecks','csNote',
   'workerStatus','arrivedAt','movingFee','completedAt','createdAt',
+  // 2026-12-01 中途取走几件的变更记录。⚠️ 不在白名单里就写不进库
+  'quantityChanges',
   // 取件信息 — 占用同一时段容量池，slot 函数会读这几列
   'vehicle','date','startTime','endTime','fromAddress','deliveryAddress',
   'needsPickup','needsReturn','source','createdBy','createdByName',

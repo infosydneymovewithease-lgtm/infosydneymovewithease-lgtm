@@ -35,6 +35,51 @@ function dailyRate(order, shortTerm) {
   return weekly / 7
 }
 
+// ── 中途取走几件（老板 2026-12-01 定）──────────────────────
+//
+// 规矩：「取走的件按当周算 —— 周一取也是一周的钱，周三、周六也一样。
+//        这个周结束、下一周开始，减去取走的件。」
+//        周 = 从【入库日】起每 7 天一周，不是自然周。
+//
+// ⚠️ 为什么要存成一条条的变更，不能直接改 boxes：
+//    直接改的话，过去那几周的钱会跟着整单重算 ——
+//    客人前三周放了 9 箱，取走 2 箱之后前三周变成按 7 箱算，账就被改写了。
+//    这和 totalFee 那个脏字段是同一类错误：把「当时是多少」和「现在是多少」混成一个值。
+//
+// 数据形状（storage_orders.quantityChanges，jsonb 数组）：
+//   [{ at: '2026-12-02', boxes: 7, furniture: 5, note: '客人取走2箱', by: 'phill' }]
+//   at = 操作那天；boxes/furniture = 改【之后】的件数（不是差值）
+//   生效周 = floor((at − 入库日) / 7) + 1   ← +1 就是「下一周才生效」
+
+/** 第 n 周（从 0 开始）生效的件数 */
+function 该周件数(order, n) {
+  const 原始 = { boxes: Number(order?.boxes) || 0, furniture: Number(order?.furniture) || 0 }
+  const 变更 = Array.isArray(order?.quantityChanges) ? order.quantityChanges : []
+  if (!变更.length || !order?.moveInDate) return 原始
+  let 当前 = 原始
+  for (const c of [...变更].sort((a, b) => String(a.at).localeCompare(String(b.at)))) {
+    const 过了几天 = days(order.moveInDate, c.at)
+    const 生效周 = Math.floor(过了几天 / 7) + 1      // 下一周才生效
+    if (生效周 <= n) 当前 = { boxes: Number(c.boxes) || 0, furniture: Number(c.furniture) || 0 }
+  }
+  return 当前
+}
+
+/**
+ * 从入库日起，第 从天 到 到天 之间要收多少钱。按【周】分段，每周用那一周生效的件数。
+ * @param 档位短期 这一单最终落在哪个档（档位只看总时长，不受件数变化影响）
+ */
+function 分段算钱(order, 从天, 到天, 档位短期) {
+  if (到天 <= 从天) return 0
+  const r = 档位短期 ? STORAGE_RATES.short : STORAGE_RATES.long
+  let 合计 = 0
+  for (let d = 从天; d < 到天; d++) {
+    const q = 该周件数(order, Math.floor(d / 7))
+    合计 += (q.boxes * r.boxRate + q.furniture * r.furRate) / 7
+  }
+  return Math.round(合计 * 100) / 100
+}
+
 /**
  * 结算一张寄存单。
  *
@@ -86,12 +131,16 @@ export function settleStorage(order, settleDate, renewWeeks = 0) {
   const segA = Math.max(0, days(inDate, aEnd))
   const segB = Math.max(0, days(graceEnd, endDate))
 
-  const 正常与宽限 = d2(segA * rate)
-  const 逾期加价   = d2(segB * shortRate)
+  // ⚠️ 2026-12-01 改成【按周分段】算，因为件数中途可能变（客人取走几件）。
+  //    没有变更记录时，分段算钱 和原来的 天数 × 日价 结果完全一样 ——
+  //    所以这个改动对现有单子不会改变任何数字。
+  const 第 = d => days(inDate, d)                    // 某天是入库后第几天
+  const 正常与宽限 = 分段算钱(order, 0, 第(aEnd), shortTerm)
+  const 逾期加价   = 分段算钱(order, 第(graceEnd), 第(endDate), true)   // 逾期段按短期档
 
   // 续费段
   const renewDays = newDueDate ? days(settleDate, newDueDate) : 0
-  const 续费 = d2(renewDays * rate)
+  const 续费 = 分段算钱(order, 第(settleDate), 第(newDueDate || settleDate), shortTerm)
 
   // ⚠️ 2026-11-17 晚，老板定：【跨档不补物资差价】。
   //    「物资费用就不要补了，怎样算成本够的」

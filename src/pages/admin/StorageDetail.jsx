@@ -25,7 +25,7 @@ function getStorageStatus(order) {
 export default function StorageDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { storageOrders, updateStorageOrder, deleteOrder, staff, user } = useApp()
+  const { storageOrders, updateStorageOrder, updateStorageOrderAwait, deleteOrder, staff, user } = useApp()
 
   const order = storageOrders.find(o => o.id === id)
   const [editPayment, setEditPayment] = useState(false)
@@ -402,6 +402,10 @@ export default function StorageDetail() {
           <div className="mt-1 bg-gray-50 rounded-lg px-3 py-2 text-xs text-gray-500">{order.notes}</div>
         )}
       </Card>
+
+      {/* 件数变更 —— 老板 12-01：客人中途取走几件 */}
+      <QuantityCard order={order}
+        onSave={list => updateStorageOrderAwait(id, { quantityChanges: list })} />
 
       {/* 结算 —— 老板 11-17 定的规则，见 utils/storageBilling.js */}
       <SettlementCard order={order} />
@@ -1152,6 +1156,124 @@ function EditStorageBillModal({ order, storageFee, onClose, onSave }) {
 //
 // ⚠️ 只算、只显示，【不写回数据库】——
 //    实际收多少还是老板跟客户谈，系统给的是「按规矩该是多少」。
+// ── 中途取走几件（老板 2026-12-01）────────────────────────
+//
+// 规矩：「取走的件按当周算 —— 周一取也是一周的钱，周三、周六也一样。
+//        这个周结束、下一周开始，减去取走的件。」
+//        周 = 从【入库日】起每 7 天一周，不是自然周。
+//
+// ⚠️ 填的是【改之后的件数】不是差值。
+//    差值填错一次会一直错下去（后面每次都在错的基础上加减）；
+//    绝对值填错只错这一条，下次填对就回来了。
+function QuantityCard({ order, onSave }) {
+  const [开着, set开着] = useState(false)
+  const [箱, set箱] = useState('')
+  const [家具, set家具] = useState('')
+  const [备注, set备注] = useState('')
+  const [存着, set存着] = useState(false)
+  const [错, set错] = useState('')
+
+  if (order.status === '已取消') return null
+  if (!order.moveInDate) return null
+
+  const 变更 = Array.isArray(order.quantityChanges) ? order.quantityChanges : []
+  const 今天 = sydneyToday()
+  const 天数 = d => Math.round((new Date(d + 'T00:00:00') - new Date(order.moveInDate + 'T00:00:00')) / 86400000)
+  const 生效周 = d => Math.floor(天数(d) / 7) + 1                      // +1 = 下一周才生效
+  const 周起始日 = n => {
+    const t = new Date(order.moveInDate + 'T00:00:00'); t.setDate(t.getDate() + n * 7)
+    return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`
+  }
+  // 现在实际是多少件 —— 最后一条变更，没有就是原始件数
+  const 当前 = 变更.length
+    ? 变更[变更.length - 1]
+    : { boxes: order.boxes || 0, furniture: order.furniture || 0 }
+
+  function 开() {
+    set箱(String(当前.boxes ?? 0)); set家具(String(当前.furniture ?? 0))
+    set备注(''); set错(''); set开着(true)
+  }
+  async function 存() {
+    const b = Number(箱), f = Number(家具)
+    if (!Number.isFinite(b) || !Number.isFinite(f) || b < 0 || f < 0) { set错('件数要填 0 或正整数'); return }
+    if (b === Number(当前.boxes) && f === Number(当前.furniture)) { set错('和现在一样，没有变化'); return }
+    set存着(true); set错('')
+    try {
+      await onSave([...变更, {
+        at: 今天, boxes: b, furniture: f,
+        note: 备注.trim() || null, atTime: new Date().toISOString(),
+      }])
+      set开着(false)
+    } catch (e) { set错(e.message || '没存上，再试一次') }
+    finally { set存着(false) }
+  }
+
+  return (
+    <Card title="件数变更">
+      <div className="space-y-1.5 text-sm">
+        <div className="flex justify-between text-gray-500">
+          <span>{order.moveInDate} 入库</span>
+          <span className="text-gray-800 font-medium">{order.boxes || 0} 箱 · {order.furniture || 0} 件家具</span>
+        </div>
+        {变更.map((c, i) => (
+          <div key={i} className="flex justify-between items-start gap-2 border-t border-gray-50 pt-1.5">
+            <div className="text-gray-500">
+              {c.at}
+              {c.note && <span className="text-gray-400 ml-1.5">{c.note}</span>}
+              <div className="text-xs text-violet-600 mt-0.5">
+                从第 {生效周(c.at) + 1} 周（{周起始日(生效周(c.at))}）起生效
+              </div>
+            </div>
+            <span className="text-gray-800 font-medium whitespace-nowrap">
+              {c.boxes} 箱 · {c.furniture} 件家具
+            </span>
+          </div>
+        ))}
+      </div>
+
+      {!开着 ? (
+        <button onClick={开}
+          className="mt-3 w-full py-2 rounded-xl border border-dashed border-gray-300 text-gray-500 text-sm hover:border-violet-300 hover:text-violet-600">
+          ＋ 调整件数（客人取走 / 加存）
+        </button>
+      ) : (
+        <div className="mt-3 border-t border-gray-100 pt-3 space-y-2">
+          <p className="text-xs text-gray-400">
+            填【改之后】的件数，不是减多少。今天是 {今天} ——
+            <span className="text-violet-600 font-semibold">
+              这一周照收原件数的钱，从第 {生效周(今天) + 1} 周（{周起始日(生效周(今天))}）起按新件数算
+            </span>
+          </p>
+          <div className="flex gap-2">
+            <label className="flex-1">
+              <span className="text-gray-500 text-xs block mb-1">纸箱</span>
+              <input type="number" min="0" value={箱} onChange={e => set箱(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+            </label>
+            <label className="flex-1">
+              <span className="text-gray-500 text-xs block mb-1">家具</span>
+              <input type="number" min="0" value={家具} onChange={e => set家具(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+            </label>
+          </div>
+          <input value={备注} onChange={e => set备注(e.target.value)}
+            placeholder="为什么改（客人取走2箱 / 又存了3箱…）"
+            className="w-full border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+          {错 && <p className="text-red-500 text-xs">{错}</p>}
+          <div className="flex gap-2">
+            <button onClick={存} disabled={存着}
+              className="flex-1 py-2 rounded-xl text-white text-sm font-semibold disabled:opacity-40"
+              style={{ background: 'linear-gradient(135deg, #5b21b6, #7c3aed)' }}>
+              {存着 ? '存着…' : '保存'}
+            </button>
+            <button onClick={() => set开着(false)} className="px-4 py-2 rounded-xl bg-gray-100 text-gray-600 text-sm">取消</button>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 function SettlementCard({ order }) {
   // ⚠️ 默认结算日不能用「今天」—— 本地测试时踩到了：
   //    一单 11/09 入库、付到 2027-01-11，现在才第 8 天，东西好好在仓库里，
