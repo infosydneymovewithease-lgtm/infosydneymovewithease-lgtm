@@ -404,7 +404,7 @@ export default function StorageDetail() {
       </Card>
 
       {/* 件数变更 —— 老板 12-01：客人中途取走几件 */}
-      <QuantityCard order={order}
+      <QuantityCard order={order} who={user?.name || user?.id}
         onSave={list => updateStorageOrderAwait(id, { quantityChanges: list })} />
 
       {/* 结算 —— 老板 11-17 定的规则，见 utils/storageBilling.js */}
@@ -1165,7 +1165,7 @@ function EditStorageBillModal({ order, storageFee, onClose, onSave }) {
 // ⚠️ 填的是【改之后的件数】不是差值。
 //    差值填错一次会一直错下去（后面每次都在错的基础上加减）；
 //    绝对值填错只错这一条，下次填对就回来了。
-function QuantityCard({ order, onSave }) {
+function QuantityCard({ order, onSave, who }) {
   const [开着, set开着] = useState(false)
   const [箱, set箱] = useState('')
   const [家具, set家具] = useState('')
@@ -1202,6 +1202,9 @@ function QuantityCard({ order, onSave }) {
       await onSave([...变更, {
         at: 今天, boxes: b, furniture: f,
         note: 备注.trim() || null, atTime: new Date().toISOString(),
+        // ⚠️ 谁改的要记。这一条直接改每周收多少钱，
+        //    三周后对不上账时，「是谁在什么时候改的」和「改成了多少」一样要紧。
+        by: who || null,
       }])
       set开着(false)
     } catch (e) { set错(e.message || '没存上，再试一次') }
