@@ -80,7 +80,8 @@ function composeDT(order, key, hhmm, draft) {
 
 export default function Reconcile() {
   const { user, orders, storageOrders, staffRates, staff, reconcileOrder, undoReconcile, closeDay, reopenDay,
-          getReconcile, markReconciled, unmarkReconciled, markAllReconciled, b2bCustomers } = useApp()
+          getReconcile, markReconciled, unmarkReconciled, markAllReconciled, b2bCustomers,
+          reloadOrders, dataAt } = useApp()
   // 从「团队今日」的「去对账」跳过来时带着 ?date= ——
   // 老板定的流程是第二天早上核前一天，落地页必须直接是那一天，
   // 不能让她跳过来还要自己翻日期。
@@ -165,6 +166,18 @@ export default function Reconcile() {
         <div>
           <h1 className="text-xl font-bold text-gray-900">每日对账</h1>
           <p className="text-sm text-gray-400 mt-0.5">和师傅在微信里核对完，在这里逐单补录</p>
+          {/* ⚠️ 2026-12-01：把「这屏数据是什么时候的」摆出来。
+               老板开着页面过了一夜，看到的还是昨天 17:56 的状态，
+               以为系统坏了。数据没错，是屏幕旧了 ——
+               而按旧数字点「确认当日收入」是会写进库的。 */}
+          <p className="text-xs text-gray-300 mt-1 flex items-center gap-2">
+            <span>数据更新于 {hhmmIn(new Date(dataAt).toISOString())}</span>
+            {Date.now() - dataAt > 10 * 60 * 1000 && (
+              <span className="text-amber-500 font-semibold">· 超过 10 分钟没更新了</span>
+            )}
+            <button onClick={() => run(() => reloadOrders({ force: true }))}
+              className="text-blue-500 hover:text-blue-600 underline">现在刷新</button>
+          </p>
         </div>
         <div className="flex items-center gap-1 bg-white rounded-xl shadow-sm p-1">
           <button onClick={() => setDate(addDays(date, -1))} className="p-2 text-gray-500 hover:bg-gray-50 rounded-lg">

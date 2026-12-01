@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useContext, useState, useEffect, useRef } from 'react'
 import { generateOrderId } from '../data/mockData'
 import { supabase } from '../lib/supabase'
 import { isLegalOrderTransition } from '../data/orderStatus'
@@ -120,6 +120,7 @@ export function AppProvider({ children }) {
   //    对客服来说最危险的就是②：她会以为单子丢了，可能去重建。
   //    所以：订单/寄存/员工这三样是命根子，取不到就【明说取不到】，不许装没有。
   const [loadError, setLoadError] = useState(null)
+  const [dataAt, setDataAt] = useState(Date.now())   // 数据拉到的时刻，页面上显示新鲜度用
   const [reloadKey, setReloadKey] = useState(0)
 
   const [user, setUser] = useState(() => {
@@ -241,6 +242,7 @@ export function AppProvider({ children }) {
         setOrders(ordersRes.data)
         setStorageOrders(storageRes.data)
         setStaff(staffRes.data)
+        setDataAt(Date.now())
         // 费率：迁移还没跑时 RPC 不存在，这里静默失败 —— 工资计算会回退到代码里的旧名单
         if (ratesRes?.data) setStaffRates(ratesRes.data)
         else if (ratesRes?.error) console.warn('[staff_rate] 读取失败，工资回退旧逻辑：', ratesRes.error.message)
@@ -278,7 +280,45 @@ export function AppProvider({ children }) {
     }
     init()
 
-    // ⚠️ realtime 推回来的记录【可能是残缺的】。
+    // ── 切回这个标签页时重新拉一次（2026-12-01）────────────
+  // ⚠️ 老板 11/27 开着对账页，到 11/28 还显示「缺结束」，而库里 18:06 就写进去了。
+  //    根因：orders 只在 App 挂载时拉一次，之后全靠 realtime 推。
+  //    而 realtime 有一道保护 —— 超过 1MB 的消息会被砍成空壳，我们直接丢掉
+  //    （11/10 寄存拍照那个坑）。丢掉就意味着这次更新页面收不到。
+  //
+  //    数据一直是对的，错的是屏幕。但这比数据错更麻烦 ——
+  //    他会按旧数字点「确认当日收入」，那是要写进 daily_close 的。
+  //
+  // ⚠️ 节流 30 秒。老板标签页开十几个，来回切很频繁，
+  //    每切一次都查一遍库没必要。
+  const 上次拉 = useRef(0)
+  async function reloadOrders({ force = false } = {}) {
+    if (!force && Date.now() - 上次拉.current < 30000) return
+    上次拉.current = Date.now()
+    try {
+      const [o1, o2] = await Promise.all([
+        supabase.from('orders').select('*').order('created_at', { ascending: false }),
+        supabase.from('storage_orders').select('*').order('created_at', { ascending: false }),
+      ])
+      if (o1.data) setOrders(o1.data)
+      if (o2.data) setStorageOrders(o2.data)
+      setDataAt(Date.now())
+    } catch (e) {
+      console.warn('[刷新] 没拉到：', e.message)   // 静默失败 —— 切个标签页不该弹错误
+    }
+  }
+
+  useEffect(() => {
+    const 回来了 = () => { if (document.visibilityState === 'visible') reloadOrders() }
+    window.addEventListener('focus', 回来了)
+    document.addEventListener('visibilitychange', 回来了)
+    return () => {
+      window.removeEventListener('focus', 回来了)
+      document.removeEventListener('visibilitychange', 回来了)
+    }
+  }, [])
+
+  // ⚠️ realtime 推回来的记录【可能是残缺的】。
     //    Supabase 对单条 realtime 消息有大小上限（默认 1MB），
     //    超了就把记录内容砍掉，只给一个壳。
     //    2026-11-10 寄存拍照就栽在这儿：照片以 base64 存进行里，
@@ -1432,6 +1472,7 @@ export function AppProvider({ children }) {
       createOrder, createOrderWithSlotCheck,
       updateOrder, updateOrderTimer, dispatchOrder, updateOrderStatus,
       storageOrders, createStorageOrder, updateStorageOrder, completeStorageOrder, deleteOrder,
+      reloadOrders, dataAt,
       secondhandItems, createSecondhandItem, updateSecondhandItem,
       secondhandLeads, createSecondhandLead, updateSecondhandLead,
       secondhandListings, createSecondhandListing, updateSecondhandListing, deleteSecondhandListing,
