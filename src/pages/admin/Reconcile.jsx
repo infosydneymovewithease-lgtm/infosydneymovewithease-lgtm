@@ -7,10 +7,11 @@
 // 关键：这一页必须能直接改，不能只读。
 // 否则她要为每单跳进订单详情页改一遍 —— 一半订单有问题，一天得跳几十次。
 
-import { useState, useEffect, useMemo, Fragment } from 'react'
+import { useState, useEffect, useMemo, useRef, Fragment } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useApp } from '../../context/AppContext'
 import { sydneyToday, addDays, hhmmIn } from '../../utils/date'
+import { uploadImage } from '../../utils/upload'
 import {
   vehicleMedians, detectIssues, impactOf, daySummary, participants, RECONCILE_FIELDS,
   dayStorageFees,
@@ -21,6 +22,122 @@ import {
 } from 'lucide-react'
 
 const money = n => `$${(Number(n) || 0).toFixed(2)}`
+
+// ── 转账凭证（老板 2026-12-02）────────────────────────────
+//
+// 老板：「转账的订单后台核对账目时候可以看到师傅上传的转账截图，
+//        同时如果师傅上传错误或者临时应付图片，当有了真人的付款图片，
+//        经理或者我可以更改替换图片」
+//
+// ⚠️ 替换【留历史不覆盖】。这是钱的凭证 ——
+//    覆盖式替换 = 原来那张永远消失，事后没人说得清当时师傅传的是什么。
+//    数组里最后一条是当前的，前面的是被换掉的，谁换的什么时候为什么都留着。
+//
+// ⚠️ 默认【不加载图片】，只显示一个按钮。
+//    一天十几单全自动加载，小洁在国内会很慢。点一下才拉。
+function TransferProof({ order, canEdit, who, onSave }) {
+  const [开着, set开着] = useState(false)
+  const [看历史, set看历史] = useState(false)
+  const [传着, set传着] = useState(false)
+  const [原因, set原因] = useState('')
+  const [错, set错] = useState('')
+  const fileRef = useRef(null)
+
+  if (order.paymentMethod !== 'transfer') return null
+  const 全部 = Array.isArray(order.transferProof) ? order.transferProof : []
+  const 当前 = 全部[全部.length - 1] || null
+  const 缺 = !当前 || 当前.failed
+
+  async function 换图(file) {
+    if (!file) return
+    if (!原因.trim()) { set错('写一句为什么换 —— 这是钱的凭证，三周后要说得清'); return }
+    set传着(true); set错('')
+    try {
+      const r = await uploadImage(file, 'deposit-screenshots')
+      // ⚠️ 只认 Storage 的 URL。uploadImage 传不上去会退回 base64，
+      //    那个【不能存进行里】（realtime 超 1MB 会被砍成空壳）
+      if (!r?.url) throw new Error('图没传上去，换个网络再试')
+      await onSave([...全部, {
+        url: r.url, at: new Date().toISOString(), by: who || null, note: 原因.trim(),
+      }])
+      set开着(false); set原因('')
+    } catch (e) { set错(e.message || '没换成，再试一次') }
+    finally { set传着(false) }
+  }
+
+  return (
+    <div className="mt-2 pt-2 border-t border-gray-100">
+      <div className="flex items-center gap-2 flex-wrap text-xs">
+        <span className="text-gray-400">转账凭证</span>
+        {缺 ? (
+          <span className="text-red-500 font-semibold">
+            ⚠️ 截图缺失{当前?.note ? `（师傅写的：${当前.note}）` : ''}
+          </span>
+        ) : (
+          <button onClick={() => set开着(v => !v)} className="text-blue-600 underline">
+            {开着 ? '收起' : '查看截图'}
+          </button>
+        )}
+        {全部.filter(x => x.url).length > 1 && (
+          <button onClick={() => set看历史(v => !v)} className="text-gray-400 underline">
+            换过 {全部.filter(x => x.url).length - 1} 次
+          </button>
+        )}
+        {canEdit && (
+          <button onClick={() => { set开着(true); set错('') }} className="text-violet-600 underline ml-auto">
+            {缺 ? '补一张' : '换一张'}
+          </button>
+        )}
+      </div>
+
+      {开着 && 当前?.url && (
+        <a href={当前.url} target="_blank" rel="noreferrer" className="block mt-2">
+          {/* loading="lazy" —— 收起时不占流量 */}
+          <img src={当前.url} alt="转账截图" loading="lazy"
+            className="max-h-64 rounded-lg border border-gray-200 bg-gray-50" />
+          <span className="text-[11px] text-gray-400">
+            {当前.by ? `${当前.by} ` : ''}{String(当前.at).slice(0, 16).replace('T', ' ')}
+            {当前.note ? ` · ${当前.note}` : ''} · 点图看大图
+          </span>
+        </a>
+      )}
+
+      {看历史 && (
+        <div className="mt-2 space-y-1.5">
+          {全部.slice(0, -1).map((x, i) => (
+            <div key={i} className="text-[11px] text-gray-400 flex items-center gap-2">
+              <span>{String(x.at).slice(0, 16).replace('T', ' ')}</span>
+              <span>{x.by || '—'}</span>
+              {x.url
+                ? <a href={x.url} target="_blank" rel="noreferrer" className="text-blue-500 underline">看这张</a>
+                : <span className="text-red-400">没传上（{x.note || '没写原因'}）</span>}
+              {x.note && x.url && <span>· {x.note}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {canEdit && 开着 && (
+        <div className="mt-2 bg-violet-50 border border-violet-200 rounded-lg p-2.5">
+          <input value={原因} onChange={e => set原因(e.target.value)}
+            placeholder="为什么换（师傅传错了 / 客人后来发了真的…）"
+            className="w-full border border-violet-200 rounded-lg px-2 py-1.5 text-xs bg-white" />
+          {错 && <p className="text-red-500 text-[11px] mt-1">{错}</p>}
+          <button onClick={() => fileRef.current?.click()} disabled={传着}
+            className="mt-2 w-full py-1.5 rounded-lg text-white text-xs font-semibold disabled:opacity-40"
+            style={{ background: 'linear-gradient(135deg, #5b21b6, #7c3aed)' }}>
+            {传着 ? '上传中…' : '选图替换'}
+          </button>
+          <p className="text-[11px] text-violet-500/80 mt-1.5">旧的那张会留着，不会消失</p>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden"
+            onChange={e => 换图(e.target.files?.[0])} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+
 // ⚠️ 一律按【悉尼】显示，不跟看的人的设备时区走 —— 理由见 utils/date.js hhmmIn
 const hhmm = iso => hhmmIn(iso, undefined, null)
 // 老板 10-11：时间一律只到分钟，秒没必要。
@@ -81,7 +198,7 @@ function composeDT(order, key, hhmm, draft) {
 export default function Reconcile() {
   const { user, orders, storageOrders, staffRates, staff, reconcileOrder, undoReconcile, closeDay, reopenDay,
           getReconcile, markReconciled, unmarkReconciled, markAllReconciled, b2bCustomers,
-          reloadOrders, dataAt } = useApp()
+          reloadOrders, dataAt, updateOrder } = useApp()
   // 从「团队今日」的「去对账」跳过来时带着 ?date= ——
   // 老板定的流程是第二天早上核前一天，落地页必须直接是那一天，
   // 不能让她跳过来还要自己翻日期。
@@ -263,7 +380,10 @@ export default function Reconcile() {
             disabled={busy} isAdmin={user?.role === 'admin'}
             onSave={(changes, reason) => run(() => reconcileOrder(o.id, date, changes, reason))}
             onCheck={v => run(() => v ? markReconciled(o.id, date) : unmarkReconciled(o.id))}
-            onDirty={n => setDirty(d => (d[o.id] || 0) === n ? d : { ...d, [o.id]: n })} />
+            onDirty={n => setDirty(d => (d[o.id] || 0) === n ? d : { ...d, [o.id]: n })}
+            canEditProof={user?.role === 'admin' || user?.role === 'manager'}
+            who={user?.name || user?.id}
+            onSaveProof={(oid, list) => run(() => updateOrder(oid, { transferProof: list }))} />
         ))}
 
         {/* 寄存费 —— 单独一块，不和搬家单混在一行。
@@ -410,7 +530,7 @@ function Stat({ label, value, good, warn, sub }) {
 
 // key 里带了 open 状态 —— 开合时组件重新挂载，草稿自然清空。
 // 比用 effect 清 state 干净：没有「渲染完再 setState」那一拍级联渲染。
-function OrderRow({ order, issues, staffRates, staff, medians, checkedBy, b2b, open, onToggle, onSave, onCheck, onDirty, disabled, isAdmin }) {
+function OrderRow({ order, issues, staffRates, staff, medians, checkedBy, b2b, open, onToggle, onSave, onCheck, onDirty, disabled, isAdmin, canEditProof, who, onSaveProof }) {
   const [draft, setDraft] = useState({})
   // auto 记录哪些值是系统算出来的（而不是人手敲的）——
   // 界面上标「自动」，并且后续重算时可以放心覆盖它们
@@ -786,6 +906,10 @@ function OrderRow({ order, issues, staffRates, staff, medians, checkedBy, b2b, o
               ))}
             </div>
           )}
+
+          {/* 转账凭证 —— 只在转账单上出现（老板 12-02） */}
+          <TransferProof order={order} canEdit={canEditProof} who={who}
+            onSave={list => onSaveProof(order.id, list)} />
 
           {/* ── 两栏备注（老板 11-02）────────────────────────
               「每个订单里都应该可以看到师傅的备注，也要可以自己备注」

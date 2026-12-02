@@ -3,6 +3,7 @@ import { FEATURES } from '../config/features'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { calcTotal, billedHours, formatDuration, computeElapsed } from '../utils/pricing'
+import { uploadImage } from '../utils/upload'
 import { VEHICLES, STAIRS_FEE } from '../data/vehicles'
 import { HEAVY_ITEM_OPTIONS, calcHeavyTotal } from '../data/heavyItems'
 import { ArrowLeft, Upload, X } from 'lucide-react'
@@ -10,7 +11,7 @@ import { ArrowLeft, Upload, X } from 'lucide-react'
 export default function FormPage() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { orders, completeOrder, updateOrder, stopWork } = useApp()
+  const { orders, completeOrder, updateOrder, stopWork, user } = useApp()
   const order = orders.find(o => o.id === id)
   const v = VEHICLES[order?.vehicle]
 
@@ -127,7 +128,15 @@ export default function FormPage() {
     }, 1500)
     return () => clearTimeout(debounceTimerRef.current)
   }, [workerNote, id, updateOrder])
-  const [transferScreenshot, setTransferScreenshot] = useState(null)
+  // ⚠️ 2026-12-02。原来这里【只有】一个本地预览变量 ——
+  //    它卡住提交按钮（不传图不让交单），但交单时根本不往库里写，
+  //    orders 表也没这一列。师傅每次传的图，传完即焚。
+  //    老板要在对账里看截图，才发现这个洞。
+  const [transferScreenshot, setTransferScreenshot] = useState(null)   // 本地预览（base64）
+  const [proofUrl, setProofUrl] = useState(null)                       // 传到 Storage 后的 URL
+  const [uploading, setUploading] = useState(false)
+  const [uploadErr, setUploadErr] = useState('')
+  const [proofSkip, setProofSkip] = useState('')                       // 实在传不上去时填的原因
   const fileInputRef = useRef(null)
   // ⚠️ 所有 hooks 必须在 early return 之前，否则触发 React 报错黑屏
   const [submitting, setSubmitting] = useState(false)
@@ -162,7 +171,13 @@ export default function FormPage() {
   })
 
   async function handleSubmit() {
-    if (paymentMethod === 'transfer' && !transferScreenshot) return
+    // ⚠️ 2026-12-02 改。原来只看有没有【选过图】，而那个变量传完即焚。
+    //    现在看的是【真传上云了没有】。
+    //    传不上去也给一条路：写明原因直接交单 ——
+    //    师傅站在客户门口，网络不好就卡死交不了单，那是更糟的事
+    //    （11-18 远程打印「卡在发送中」就是这个形态）。
+    //    但那单会被标成「截图缺失」，客服要跟进，压力还在。
+    if (paymentMethod === 'transfer' && !proofUrl && !proofSkip.trim()) return
     if (submitting) return  // 防重复点击
     setSubmitting(true)
     setSubmitError('')
@@ -200,6 +215,12 @@ export default function FormPage() {
         gst:            result?.gst || 0,
         hourlyRate:     snapHourly,
         workerNote:     workerNote.trim() || null,
+        // 转账凭证。数组，最后一条是当前的 —— 以后经理替换会往后追加，不覆盖
+        ...(paymentMethod === 'transfer' ? {
+          transferProof: [proofUrl
+            ? { url: proofUrl, at: new Date().toISOString(), by: user?.id || null, note: null }
+            : { failed: true, at: new Date().toISOString(), by: user?.id || null, note: proofSkip.trim() }],
+        } : {}),
       })
       navigate(`/order/${id}/summary`, {
         state: { result, order, billed, paymentMethod, paymentStatus, amountOwed, paymentNote, elapsed }
@@ -473,7 +494,7 @@ export default function FormPage() {
                 <div className="relative">
                   <img src={transferScreenshot} alt="转账截图" className="w-full rounded-xl border border-gray-200 max-h-48 object-contain bg-gray-50" />
                   <button
-                    onClick={() => setTransferScreenshot(null)}
+                    onClick={() => { setTransferScreenshot(null); setProofUrl(null); setUploadErr('') }}
                     className="absolute top-2 right-2 w-7 h-7 bg-red-500 text-white rounded-full flex items-center justify-center shadow"
                   >
                     <X size={14} />
@@ -488,17 +509,45 @@ export default function FormPage() {
                   <span className="text-sm">点击上传截图</span>
                 </button>
               )}
+              {uploading && <p className="text-blue-500 text-xs mt-2">正在上传…</p>}
+              {proofUrl && <p className="text-green-600 text-xs mt-2">✓ 已上传，客服那边看得到</p>}
+              {uploadErr && (
+                <div className="mt-2 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <p className="text-amber-700 text-xs leading-relaxed">{uploadErr}</p>
+                  <input
+                    value={proofSkip}
+                    onChange={e => setProofSkip(e.target.value)}
+                    placeholder="传不上去的原因（工地没信号…）"
+                    className="mt-2 w-full border border-amber-200 rounded-lg px-2 py-1.5 text-sm bg-white"
+                  />
+                  <p className="text-amber-600 text-[11px] mt-1.5">
+                    写了原因就能交单。⚠️ 这单会标成「截图缺失」，客服会来找你补。
+                  </p>
+                </div>
+              )}
               <input
                 ref={fileInputRef}
                 type="file"
                 accept="image/*"
                 className="hidden"
-                onChange={e => {
+                onChange={async e => {
                   const file = e.target.files?.[0]
                   if (!file) return
+                  // 先出预览，让师傅立刻看到选对了没有
                   const reader = new FileReader()
                   reader.onload = ev => setTransferScreenshot(ev.target.result)
                   reader.readAsDataURL(file)
+                  // 再传云端。⚠️ 只认 Storage 的 URL —— uploadImage 传不上去会退回
+                  //    base64（r.data），那种【不能存进行里】：一张 200-400KB，
+                  //    realtime 推回来超 1MB 会被砍成空壳（11-10 寄存拍照踩过）。
+                  setUploading(true); setUploadErr(''); setProofUrl(null); setProofSkip('')
+                  try {
+                    const r = await uploadImage(file, 'deposit-screenshots')
+                    if (r?.url) setProofUrl(r.url)
+                    else setUploadErr('图没传上去（网络不好）。再选一次，或者在下面写明原因直接交单。')
+                  } catch (err) {
+                    setUploadErr('图没传上去：' + (err.message || '不知道为什么') + '。再选一次，或者写明原因直接交单。')
+                  } finally { setUploading(false) }
                 }}
               />
             </div>
@@ -629,7 +678,7 @@ export default function FormPage() {
               <span className="text-green-600">${result.total.toFixed(2)}</span>
             </div>
           </div>
-          {paymentMethod === 'transfer' && !transferScreenshot && (
+          {paymentMethod === 'transfer' && !proofUrl && !proofSkip.trim() && (
             <p className="text-red-500 text-xs text-center mb-2">请先上传转账截图</p>
           )}
           {submitError && (
@@ -653,7 +702,7 @@ export default function FormPage() {
           )}
           <button
             onClick={handleSubmit}
-            disabled={(paymentMethod === 'transfer' && !transferScreenshot) || submitting || needEndTime}
+            disabled={(paymentMethod === 'transfer' && !proofUrl && !proofSkip.trim()) || uploading || submitting || needEndTime}
             className="w-full text-white py-4 rounded-xl font-bold text-base active:opacity-90 disabled:opacity-40"
             style={{ background: 'linear-gradient(135deg, #8B1A1A, #c0392b)' }}
           >
