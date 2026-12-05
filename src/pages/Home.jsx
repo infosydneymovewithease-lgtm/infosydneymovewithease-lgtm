@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { getTodayHoliday } from '../data/holidays'
 import { scheduledTimeLabel } from '../utils/orderTime'
 import { storageStepUpdates } from '../utils/storage'
 import { MOCK_ANNOUNCEMENTS } from '../data/mockData'
-import { AlertTriangle, Bell, ChevronRight, Clock, CheckCircle, Loader, LogOut, History } from 'lucide-react'
+import { AlertTriangle, Bell, ChevronRight, Clock, CheckCircle, Loader, LogOut, History, Package, CloudSun } from 'lucide-react'
+import { fetchWeather } from '../utils/weather'
+import { materialsText, MATERIAL_ITEMS, 出车带货 } from '../utils/materials'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 dayjs.locale('zh-cn')
@@ -38,6 +40,22 @@ export default function Home() {
   const myOrders = getMyOrders()
   const myStorageOrders = getMyStorageOrders()
   const today = dayjs()
+
+  // 老板 12-05：「让喜喜每天抓取的天气信息加到师傅端」
+  // ⚠️ 不走喜喜 —— 她在老板的 Mac 上，关机了师傅就没得看。详见 utils/weather.js
+  const [weather, setWeather] = useState(null)
+  useEffect(() => { let 活着 = true
+    fetchWeather().then(d => { if (活着) setWeather(d) })
+    return () => { 活着 = false } }, [])
+
+  // 老板 12-05：「第二天师傅们第二天开的车型所需要带给客户的物资在首页体现出来」
+  // ⚠️ 为什么今天也算进来：师傅早上出车前看的是【今天】要带什么。
+  //    「第二天」是晚上看的视角，两个都要。今天的排前面。
+  const 带货 = useMemo(
+    () => 出车带货(myOrders, myStorageOrders, today.format('YYYY-MM-DD'),
+                   (d, n) => dayjs(d).add(n, 'day').format('YYYY-MM-DD')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [myOrders, myStorageOrders])
 
   // 师傅端只显示最近 7 天的已完成订单，超过 7 天自动归档（管理员后台仍可查全量）
   const recentCutoff = today.subtract(7, 'day').format('YYYY-MM-DD')
@@ -134,6 +152,74 @@ export default function Home() {
             </div>
           </div>
         )}
+
+        {/* 喜喜提醒 · 天气 —— 老板 12-05
+            ⚠️ 拿不到就整块不出现，绝不弹错 —— 天气是锦上添花，不能挡着师傅看订单 */}
+        {weather && weather.length > 0 && (
+          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2">
+              <CloudSun size={16} className="text-sky-500" />
+              <span className="font-bold text-gray-800 text-sm">喜喜提醒</span>
+              <span className="text-xs text-gray-400">悉尼天气</span>
+            </div>
+            <div className="px-4 py-3 space-y-2">
+              {weather.slice(0, 2).map(d => (
+                <div key={d.date}>
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="font-semibold text-gray-700 w-9">{d.label}</span>
+                    <span className="text-gray-500">{d.sky}</span>
+                    <span className="text-gray-700 font-medium">{d.low}–{d.high}°C</span>
+                    <span className={d.rain >= 60 ? 'text-sky-600 font-semibold' : 'text-gray-400'}>
+                      降雨 {d.rain}%
+                    </span>
+                  </div>
+                  {d.tips.map((tip, k) => (
+                    <p key={k} className={`text-xs mt-1 ml-11 leading-relaxed ${
+                      tip.level === 'warn' ? 'text-amber-700 font-medium' : 'text-gray-400'}`}>
+                      {tip.level === 'warn' ? '⚠️ ' : '· '}{tip.text}
+                    </p>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 出车要带的物资 —— 老板 12-05
+            ⚠️ 没东西要带就整块不出现。每天一张空卡片，看三天师傅就学会无视这块了。 */}
+        {带货.map(d => (
+          <div key={d.date} className="bg-white rounded-xl shadow-sm overflow-hidden border-l-4 border-amber-400">
+            <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2 flex-wrap">
+              <Package size={16} className="text-amber-500" />
+              <span className="font-bold text-gray-800 text-sm">{d.label}要带的物资</span>
+              <span className="flex-1" />
+              <span className="text-xs text-gray-400">{d.orders.length} 单</span>
+            </div>
+            <div className="px-4 py-3">
+              <div className="flex flex-wrap gap-2 mb-2.5">
+                {MATERIAL_ITEMS.filter(i => d.total[i.key] > 0).map(i => (
+                  <span key={i.key} className="bg-amber-50 text-amber-800 rounded-lg px-2.5 py-1 text-sm font-semibold">
+                    {i.label} ×{d.total[i.key]}
+                  </span>
+                ))}
+              </div>
+              {/* ⚠️ 必须列到单号和客人 —— 汇总数字不够用。
+                  师傅得知道哪箱给谁，不然到了现场会把 A 家的纸箱卸在 B 家。 */}
+              <div className="space-y-1 border-t border-gray-100 pt-2">
+                {d.orders.map(o => (
+                  <button key={o.id}
+                    onClick={() => navigate(o.是寄存 ? `/storage/${o.id}` : `/order/${o.id}`)}
+                    className="w-full flex items-center gap-2 text-xs text-left py-0.5 hover:bg-gray-50 rounded">
+                    <span className="text-gray-400 shrink-0">{o.orderNo || o.id.slice(-6)}</span>
+                    <span className="text-gray-700 truncate max-w-[6rem]">{o.customerName}</span>
+                    <span className="text-amber-700 flex-1 truncate">{materialsText(o.requestedMaterials)}</span>
+                    <ChevronRight size={13} className="text-gray-300 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
 
         {/* 公司通知 */}
         {MOCK_ANNOUNCEMENTS.length > 0 && (

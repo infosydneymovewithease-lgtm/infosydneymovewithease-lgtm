@@ -10,6 +10,8 @@ import { storageStatus } from '../../utils/storage'
 import { settleStorage } from '../../utils/storageBilling'
 import { sydneyToday } from '../../utils/date'
 import { printStorageLabels } from '../../utils/printJobs'
+import MaterialsPicker from '../../components/MaterialsPicker'
+import { EMPTY_MATERIALS, hasMaterials, materialsText } from '../../utils/materials'
 
 // ⚠️ 2026-11-16：日期部分搬到 utils/storage.js 了（和列表页共用一份）。
 //    这里只保留【订单流程】那几个状态 —— 待确认／已确认／已派单，
@@ -295,17 +297,11 @@ export default function StorageDetail() {
         )}
       </Card>
 
-      {/* Requested materials */}
-      {order.requestedMaterials && (order.requestedMaterials.boxes > 0 || order.requestedMaterials.wrapItems > 0) && (
-        <Card title="客户物资需求">
-          {order.requestedMaterials.boxes > 0 && (
-            <Row label="纸箱">{order.requestedMaterials.boxes} 个</Row>
-          )}
-          {order.requestedMaterials.wrapItems > 0 && (
-            <Row label="胶带 / 打包膜">{order.requestedMaterials.wrapItems} 卷</Row>
-          )}
-        </Card>
-      )}
+      {/* 要带给客人的物资 —— 老板 12-05 改成可编辑
+          ⚠️ 原来①只在有物资时显示（没物资的单没有入口，而客人恰恰是事后才说的）
+                ②只看 boxes 和 wrapItems，填了床垫套/打包物品【根本不显示】
+          两个都在这次一起修了。 */}
+      <MaterialsCard order={order} onSave={m => updateStorageOrderAwait(id, { requestedMaterials: m })} />
 
       {/* Fees — 分「运输部分」和「寄存部分」两块 */}
       <Card title="费用">
@@ -1165,6 +1161,53 @@ function EditStorageBillModal({ order, storageFee, onClose, onSave }) {
 // ⚠️ 填的是【改之后的件数】不是差值。
 //    差值填错一次会一直错下去（后面每次都在错的基础上加减）；
 //    绝对值填错只错这一条，下次填对就回来了。
+function MaterialsCard({ order, onSave }) {
+  const [edit, setEdit] = useState(false)
+  const [draft, setDraft] = useState(() => ({ ...EMPTY_MATERIALS, ...(order?.requestedMaterials || {}) }))
+  const [saving, setSaving] = useState(false)
+  const 有 = hasMaterials(order?.requestedMaterials)
+
+  async function save() {
+    setSaving(true)
+    try {
+      await onSave(hasMaterials(draft) ? draft : null)
+      setEdit(false)
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <Card title="要带给客人的物资">
+      {edit ? (
+        <div className="space-y-3">
+          <MaterialsPicker value={draft} onChange={setDraft} mode="storage" weeks={order?.weeks || 0} />
+          <div className="flex gap-2">
+            <button disabled={saving} onClick={save}
+              className="flex-1 py-2.5 rounded-xl bg-red-700 text-white font-semibold text-sm disabled:opacity-50">
+              {saving ? '保存中…' : '保存'}
+            </button>
+            <button disabled={saving}
+              onClick={() => { setDraft({ ...EMPTY_MATERIALS, ...(order?.requestedMaterials || {}) }); setEdit(false) }}
+              className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-semibold text-sm">
+              取消
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-3">
+          <span className="text-sm flex-1">
+            {有 ? <span className="text-gray-800 font-medium">{materialsText(order.requestedMaterials)}</span>
+                : <span className="text-gray-400">没有 —— 客人说要几个纸箱就填这儿，师傅出车前会看到</span>}
+          </span>
+          <button onClick={() => setEdit(true)}
+            className="text-xs font-semibold text-red-700 border border-red-200 rounded-lg px-2.5 py-1 hover:bg-red-50 shrink-0">
+            {有 ? '改' : '填'}
+          </button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
 function QuantityCard({ order, onSave, who }) {
   const [开着, set开着] = useState(false)
   const [箱, set箱] = useState('')

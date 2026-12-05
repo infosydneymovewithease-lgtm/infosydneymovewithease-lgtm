@@ -4,6 +4,8 @@ import { useApp } from '../../context/AppContext'
 import { ArrowLeft } from 'lucide-react'
 import dayjs from 'dayjs'
 import { getStorageRates, FREE_SUPPLIES_LABEL, SUPPLIES_NOTICE } from '../../data/storageRates'
+import MaterialsPicker from '../../components/MaterialsPicker'
+import { EMPTY_MATERIALS, hasMaterials } from '../../utils/materials'
 
 function calcStorageFee(boxes, furniture, moveInDate, moveOutDate) {
   const days = dayjs(moveOutDate).diff(dayjs(moveInDate), 'day')
@@ -32,6 +34,8 @@ export default function NewStorage() {
     paymentStatus: '',
     deposit: 0,
     notes: '',
+    // 老板 12-05：这页原来【完全没有】物资入口 —— 寄存 18 单填了 0 单
+    requestedMaterials: { ...EMPTY_MATERIALS },
   })
 
   function set(k, v) { setForm(f => ({ ...f, [k]: v })) }
@@ -50,6 +54,9 @@ export default function NewStorage() {
     try {
       await createStorageOrder({
         ...form,
+        // 一个都没填就存 null —— 和 NewOrder 一致，
+        // 否则库里全是 {boxes:0,...} 这种空壳，别处判断"有没有物资"要多写一层
+        requestedMaterials: hasMaterials(form.requestedMaterials) ? form.requestedMaterials : null,
         createdBy: user?.id,
         createdByName: user?.name,
         weeklyFee,
@@ -156,6 +163,26 @@ export default function NewStorage() {
             <input value={form.location} onChange={e => set('location', e.target.value)}
               placeholder="如：A区-03" className={inputCls} />
           </Field>
+        </Section>
+
+        {/* 要带给客人的物资 —— 老板 12-05：
+            「寄存客户我们是免费物资，但是也是客户说带多少就多少的，不说不带」
+            ⚠️ 别和上面「寄存物品」搞混：
+               上面是客人【要存】多少箱东西（算寄存费的）
+               这里是我们【要带过去】几个空纸箱（长期客户免费）
+            这页原来完全没有这块，所以寄存 18 单一条都没填过。*/}
+        <Section title="要带给客人的物资">
+          <MaterialsPicker
+            value={form.requestedMaterials}
+            onChange={m => set('requestedMaterials', m)}
+            mode="storage"
+            weeks={weeks}
+          />
+          {hasMaterials(form.requestedMaterials) && (
+            <p className="text-xs text-gray-400 mt-2">
+              师傅出车前会在首页看到这张清单
+            </p>
+          )}
         </Section>
 
         {/* 计费（按周，阶梯价格） */}

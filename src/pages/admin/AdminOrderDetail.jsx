@@ -11,6 +11,8 @@ import {
   DollarSign, Calendar, Truck, CheckCircle, User,
   AlertTriangle, Edit3
 } from 'lucide-react'
+import MaterialsPicker from '../../components/MaterialsPicker'
+import { EMPTY_MATERIALS, hasMaterials, materialsCostOf, materialsText } from '../../utils/materials'
 
 // 从单一真相源导入 — 之前散在这里的 hardcoded 数组已迁移到 src/data/orderStatus.js
 const STATUS_FLOW = ORDER_STATUSES
@@ -107,6 +109,10 @@ export default function AdminOrderDetail() {
   const [heavyItems, setHeavyItemsState] = useState(() => order?.heavyItems || {})
   const [showEditBill, setShowEditBill] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
+  // 老板 12-05：客人要纸箱多半是建单【之后】在微信里说的，原来这页只读，没处填。
+  // 这是 143 单只有 4 单填了物资（2%）的真正原因。
+  const [editMat, setEditMat] = useState(false)
+  const [matDraft, setMatDraft] = useState(() => ({ ...EMPTY_MATERIALS, ...(order?.requestedMaterials || {}) }))
 
   // 重新计算订单总报价 + 拆分明细文案
   function rebuildQuote(newHeavyItems) {
@@ -549,36 +555,69 @@ export default function AdminOrderDetail() {
         </Card>
       )}
 
-      {/* Requested materials */}
-      {order.requestedMaterials && (
-        order.requestedMaterials.boxes > 0 ||
-        order.requestedMaterials.wrapItems > 0 ||
-        order.requestedMaterials.mattressCovers > 0 ||
-        order.requestedMaterials.packingItems > 0
-      ) && (
-        <Card title="客户物资需求">
-          {order.requestedMaterials.boxes > 0 && (
-            <Row icon={<Package size={15} className="text-amber-400" />} label="纸箱">
-              {order.requestedMaterials.boxes} 个
-            </Row>
-          )}
-          {order.requestedMaterials.wrapItems > 0 && (
-            <Row icon={<Package size={15} className="text-amber-400" />} label="胶带 / 打包膜">
-              {order.requestedMaterials.wrapItems} 卷
-            </Row>
-          )}
-          {order.requestedMaterials.mattressCovers > 0 && (
-            <Row icon={<Package size={15} className="text-amber-400" />} label="床垫套">
-              {order.requestedMaterials.mattressCovers} 个
-            </Row>
-          )}
-          {order.requestedMaterials.packingItems > 0 && (
-            <Row icon={<Package size={15} className="text-amber-400" />} label="打包物品">
-              {order.requestedMaterials.packingItems} 件
-            </Row>
-          )}
-        </Card>
-      )}
+      {/* 客户物资需求 —— 老板 12-05 改成可编辑
+          ⚠️ 原来是「有物资才显示」，等于【没物资的单根本没有入口】，
+             而客人恰恰是事后才说要纸箱的。所以现在总是显示。
+          ⚠️ 改这里【不动报价】—— 钱是老板的决定，不是我自动算。
+             但会把价目表上的差额摆出来，免得漏收。 */}
+      <Card title="客户物资需求">
+        {editMat ? (
+          <div className="space-y-3">
+            <MaterialsPicker
+              value={matDraft}
+              onChange={setMatDraft}
+              mode={order.serviceType === '寄存' ? 'storage' : 'paid'}
+              weeks={order.weeks || 0}
+            />
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  updateOrder(id, {
+                    requestedMaterials: hasMaterials(matDraft) ? matDraft : null,
+                  })
+                  setEditMat(false)
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-red-700 text-white font-semibold text-sm">
+                保存
+              </button>
+              <button
+                onClick={() => {
+                  setMatDraft({ ...EMPTY_MATERIALS, ...(order?.requestedMaterials || {}) })
+                  setEditMat(false)
+                }}
+                className="px-5 py-2.5 rounded-xl bg-gray-100 text-gray-600 font-semibold text-sm">
+                取消
+              </button>
+            </div>
+            <p className="text-xs text-gray-400 leading-relaxed">
+              客人说要多少就填多少，<span className="text-gray-500">没说就别填</span> —— 填了师傅出车前会在首页看到。
+              {order.serviceType !== '寄存' && (
+                <><br />⚠️ 改这里<span className="text-gray-500">不会动报价</span>。要收钱的话在上面「报价」那儿单独改。</>
+              )}
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Package size={15} className="text-amber-400 shrink-0" />
+            <span className="text-sm flex-1">
+              {hasMaterials(order.requestedMaterials)
+                ? <span className="text-gray-800 font-medium">{materialsText(order.requestedMaterials)}</span>
+                : <span className="text-gray-400">没有 —— 客人要纸箱就填这儿，师傅出车前会看到</span>}
+            </span>
+            <button onClick={() => setEditMat(true)}
+              className="text-xs font-semibold text-red-700 border border-red-200 rounded-lg px-2.5 py-1 hover:bg-red-50 shrink-0">
+              {hasMaterials(order.requestedMaterials) ? '改' : '填'}
+            </button>
+          </div>
+        )}
+        {!editMat && hasMaterials(order.requestedMaterials) && order.serviceType !== '寄存'
+          && materialsCostOf(order.requestedMaterials) !== (Number(order.materialsCost) || 0) && (
+          <p className="text-xs text-amber-600 mt-1.5 leading-relaxed">
+            按价目表这些物资值 ${materialsCostOf(order.requestedMaterials)}，
+            报价里算的是 ${Number(order.materialsCost) || 0} —— 要不要补，你定。
+          </p>
+        )}
+      </Card>
 
       {/* Finance */}
       <Card title="费用与定金">

@@ -15,6 +15,8 @@ import AddressAutocomplete from '../../components/AddressAutocomplete'
 import { getRemoteDistanceKm } from '../../utils/googleMaps'
 import { normalizeImageFile } from '../../utils/imageUpload'
 import dayjs from 'dayjs'
+import MaterialsPicker from '../../components/MaterialsPicker'
+import { EMPTY_MATERIALS, materialsCostOf, hasMaterials } from '../../utils/materials'
 
 // Upload an image to Supabase Storage with base64 fallback. Returns { name, url? , data? }.
 async function uploadImage(rawFile, bucket = 'deposit-screenshots') {
@@ -49,7 +51,9 @@ const FRAGILE_OPTIONS = ['大理石桌', '玻璃餐桌', '鱼缸', '镜子', '�
 // 谁批的、为什么、原价多少，一概查不到。
 
 // Aligned with customer-side MoveBooking
-const MATERIAL_PRICES = { boxes: 5, mattressCovers: 10, wrapItems: 3, packingItems: 5 }
+// 老板 12-05：物资统一成一个组件（搬家显价、寄存显免费），常量搬去 utils/materials
+// ⚠️ 原来这里自己定了一份 MATERIAL_PRICES，和 data/storageRates 那份不一样 ——
+//    两份价目表各改各的早晚对不上。现在只剩 utils/materials 一份。
 
 // Vehicle name → SLOT_CONFIG group (for slot picker + capacity check)
 const VEHICLE_TO_GROUP = {
@@ -120,7 +124,7 @@ export default function NewOrder() {
     fragileItems: [],
     fragileDescription: '',
     fragileEstimatedFee: '',
-    materials: { boxes: 0, mattressCovers: 0, wrapItems: 0, packingItems: 0 },
+    materials: { ...EMPTY_MATERIALS },
     // Cleaning-specific fields
     cleanType: 'vacate',
     roomType: '2b',
@@ -267,9 +271,7 @@ export default function NewOrder() {
     return () => clearTimeout(timer)
   }, [form.fromAddress, form.toAddress])
 
-  function setMaterial(key, val) {
-    setForm(f => ({ ...f, materials: { ...f.materials, [key]: Math.max(0, Number(val) || 0) } }))
-  }
+  // setMaterial 已删 —— MaterialsPicker 整个对象回传，不用逐字段 set
 
   function toggleFragile(item) {
     setForm(f => ({
@@ -290,11 +292,9 @@ export default function NewOrder() {
   const baseQuote = v ? effHourly * v.minHours + effReturn : 0
   const km = parseFloat(form.distanceKm) || 0
   const remote = v ? calcRemoteSurcharge(km, form.vehicle) : { total: 0, tier: null }
-  const materialsCost =
-    form.materials.boxes * MATERIAL_PRICES.boxes +
-    form.materials.mattressCovers * MATERIAL_PRICES.mattressCovers +
-    form.materials.wrapItems * MATERIAL_PRICES.wrapItems +
-    form.materials.packingItems * MATERIAL_PRICES.packingItems
+  // ⚠️ 寄存单【不收物资费】—— totalFee 只算寄存费。
+  //    所以这里算出来的钱只给搬家用，寄存那条分支根本不读它。
+  const materialsCost = form.serviceType === '寄存' ? 0 : materialsCostOf(form.materials)
   const stairsFee = (!form.hasElevator && Number(form.floors) > 0 && v)
     ? (STAIRS_FEE[v.people] || 0) * Number(form.floors)
     : 0
@@ -354,9 +354,7 @@ export default function NewOrder() {
 
     let payload
     if (form.serviceType === '寄存') {
-      const requestedMaterials = (form.materials.boxes > 0 || form.materials.wrapItems > 0
-        || form.materials.mattressCovers > 0 || form.materials.packingItems > 0)
-        ? form.materials : null
+      const requestedMaterials = hasMaterials(form.materials) ? form.materials : null
       const order = createStorageOrder({
         customerName:      form.customerName,
         customerPhone:     form.customerPhone,
@@ -476,7 +474,7 @@ export default function NewOrder() {
       fragileItems: [],
       fragileDescription: '',
       fragileEstimatedFee: '',
-      materials: { boxes: 0, mattressCovers: 0, wrapItems: 0, packingItems: 0 },
+      materials: { ...EMPTY_MATERIALS },
       cleanType: 'vacate',
       roomType: '2b',
       bathroomCount: 1,
@@ -975,38 +973,20 @@ export default function NewOrder() {
         {/* Section 5: 物资 (搬家 + 寄存) */}
         {(form.serviceType === '搬家' || form.serviceType === '寄存') && (
         <Section title="物资需求">
-          <div className="grid grid-cols-3 gap-3">
-            <MaterialRow
-              label="纸箱" unit="个" price={MATERIAL_PRICES.boxes}
-              value={form.materials.boxes}
-              onChange={v => setMaterial('boxes', v)}
-            />
-            <MaterialRow
-              label="胶带 / 打包膜" unit="卷" price={MATERIAL_PRICES.wrapItems}
-              value={form.materials.wrapItems}
-              onChange={v => setMaterial('wrapItems', v)}
-            />
-            <MaterialRow
-              label="床垫套" unit="个" price={MATERIAL_PRICES.mattressCovers}
-              value={form.materials.mattressCovers}
-              onChange={v => setMaterial('mattressCovers', v)}
-            />
-            <MaterialRow
-              label="打包物品" unit="件" price={MATERIAL_PRICES.packingItems}
-              value={form.materials.packingItems}
-              onChange={v => setMaterial('packingItems', v)}
-            />
-          </div>
-          {materialsCost > 0 && (
-            <div className="mt-2 bg-gray-50 rounded-xl px-3 py-2 flex justify-between text-sm">
-              <span className="text-gray-500">物资合计</span>
-              <span className="font-semibold text-gray-800">${materialsCost}</span>
-            </div>
-          )}
-          {materialsCost > 0 && (
-            <p className="text-xs text-gray-400 mt-1 flex items-center gap-1">
+          <MaterialsPicker
+            value={form.materials}
+            onChange={m => setForm(f => ({ ...f, materials: m }))}
+            mode={form.serviceType === '寄存' ? 'storage' : 'paid'}
+            weeks={storageWeeks}
+          />
+          {/* ⚠️ 小计已经在 MaterialsPicker 里面了，这儿原来又画了一遍。
+              下面这句「师傅出发前将收到携带物资清单」一直写着，
+              但师傅端其实【从来没有过】物资显示 —— 12-05 做完才成真。
+              原来只在 materialsCost > 0 时才出现，寄存单永远看不到（寄存不算钱）。*/}
+          {hasMaterials(form.materials) && (
+            <p className="text-xs text-gray-400 mt-2 flex items-center gap-1">
               <Package size={12} />
-              师傅出发前将收到携带物资清单
+              师傅出车前会在首页看到这张清单
             </p>
           )}
         </Section>
@@ -1578,20 +1558,7 @@ function HeavyItemRow({ label, value, onChange }) {
   )
 }
 
-function MaterialRow({ label, unit, price, value, onChange }) {
-  return (
-    <div className="bg-gray-50 rounded-xl p-3 text-center">
-      <p className="text-xs text-gray-500 mb-1">{label}</p>
-      <p className="text-xs text-gray-400 mb-2">${price}/{unit}</p>
-      <div className="flex items-center justify-center gap-2">
-        <button type="button" onClick={() => onChange(value - 1)} className="w-7 h-7 rounded-full bg-gray-200 text-gray-600 font-bold text-sm hover:bg-gray-300">-</button>
-        <span className="w-6 text-center font-semibold text-gray-800 text-sm">{value}</span>
-        <button type="button" onClick={() => onChange(value + 1)} className="w-7 h-7 rounded-full bg-red-100 text-red-600 font-bold text-sm hover:bg-red-200">+</button>
-      </div>
-      {value > 0 && <p className="text-xs text-green-600 font-semibold mt-1">${value * price}</p>}
-    </div>
-  )
-}
+// MaterialRow 已删 —— 2026-12-05 统一到 components/MaterialsPicker
 
 function RemoteFeeBox({ km, remote, vehicle, v }) {
   const tier = remote.tier
