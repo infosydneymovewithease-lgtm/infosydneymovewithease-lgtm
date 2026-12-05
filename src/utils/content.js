@@ -73,13 +73,31 @@ export const STATUS_LABEL = {
 
 /** 小洁在这个格子上要复制的正文 —— 改写版优先 */
 export function bodyFor(slot, item) {
+  // 老板 2026-12-05：「🚚 迁喜搬家｜不同的家，一样的用心，这个就是新的标题。不用上面的」
+  //
+  // 盼达的文案落到迁喜朋友圈，顶着盼达的标题不行。他要换成迁喜这句。
+  // 朋友圈【没有标题栏】（10-20 定的），所以"标题"只能是正文第一行 ——
+  // 填了就真的要跟着复制出去，否则这条发出去直接从「整理相册」开头，没有品牌那句。
+  //
+  // ⚠️ 防重复：正文开头已经是这句了就不再加一遍。
+  //    他点「填进来再改」会把原文标题带进正文，万一没删干净，
+  //    两句标题叠在一起发出去很难看。
+  // ⚠️ original 不走这儿 —— 它有自己的标题字段，「今天要发」上单独一栏显示。
+  const titleOv = String(slot.title_override || '').trim()
+  const withTitle = text => {
+    const body = String(text || '').trim()
+    if (!titleOv || slot.source_type === 'original') return body
+    if (body.startsWith(titleOv)) return body
+    return titleOv + '\n\n' + body
+  }
+
   if (slot.source_type === NEEDS_OVERRIDE && String(slot.body_override || '').trim()) {
-    return slot.body_override
+    return withTitle(slot.body_override)
   }
   const body = item?.body || ''
   // 复刻到朋友圈时去掉话题标签 —— 朋友圈用不上 #xxx，贴过去很怪
   if (slot.source_type === 'clone' || slot.source_type === 'repost') {
-    return body.split('\n').filter(l => !/^\s*#\S/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+    return withTitle(body.split('\n').filter(l => !/^\s*#\S/.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim())
   }
   return body
 }
