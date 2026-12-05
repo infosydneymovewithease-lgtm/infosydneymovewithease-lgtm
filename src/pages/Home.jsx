@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
-import { getTodayHoliday } from '../data/holidays'
+import { getTodayHoliday, getUpcomingHolidays, isHolidayTableStale } from '../data/holidays'
 import { scheduledTimeLabel } from '../utils/orderTime'
 import { storageStepUpdates } from '../utils/storage'
 import { MOCK_ANNOUNCEMENTS } from '../data/mockData'
@@ -37,9 +37,17 @@ export default function Home() {
   const confirmStorage = order => updateStorageOrder(order.id, storageStepUpdates(order, 'confirmed'))
   const navigate = useNavigate()
   const holiday = getTodayHoliday()
+  // 老板 12-05：「还有你说的节日罚款提醒」
+  // ⚠️ 只在当天弹太迟了 —— 师傅得提前知道那天要小心停车、那天算加班费。
+  //    提前 7 天开始预告，当天那张红卡照旧。
+  const 快到的假期 = getUpcomingHolidays(7).filter(h => h.date !== sydneyTodayStr)
+  // ⚠️ 上一版的表只写到 2026，过期之后【悄无声息地】什么都不提醒。
+  //    这行是为了不再发生同样的事。
+  const 表要过期 = isHolidayTableStale()
   const myOrders = getMyOrders()
   const myStorageOrders = getMyStorageOrders()
   const today = dayjs()
+  const sydneyTodayStr = today.format('YYYY-MM-DD')
 
   // 老板 12-05：「让喜喜每天抓取的天气信息加到师傅端」
   // ⚠️ 不走喜喜 —— 她在老板的 Mac 上，关机了师傅就没得看。详见 utils/weather.js
@@ -140,22 +148,64 @@ export default function Home() {
       {/* Content */}
       <div className="max-w-5xl mx-auto px-4 pt-4 space-y-4">
 
-        {/* 假期警告 */}
+        {/* 今天是假期 —— 老板 12-05 修：
+            ⚠️ Bank Holiday 只适用银行和部分金融机构，council 停车按【平日】算。
+               那天弹「罚款双倍」是错误警告，而错误警告比没警告更糟 ——
+               师傅会学会不信这个提示，真到圣诞节那天也不当回事。*/}
         {holiday && (
           <div className="rounded-xl p-4 flex items-start gap-3 shadow"
-            style={{ background: 'linear-gradient(135deg, #7f1d1d, #991b1b)' }}>
+            style={holiday.bankOnly
+              ? { background: 'linear-gradient(135deg, #78350f, #92400e)' }
+              : { background: 'linear-gradient(135deg, #7f1d1d, #991b1b)' }}>
             <AlertTriangle size={22} className="text-red-200 flex-shrink-0 mt-0.5" />
             <div>
-              <p className="font-bold text-white text-base">今天是公共假期</p>
+              <p className="font-bold text-white text-base">
+                {holiday.bankOnly ? '今天是银行假日' : '今天是公共假期'}
+              </p>
               <p className="text-red-200 text-sm mt-0.5">{holiday.name}</p>
-              <p className="text-white text-sm mt-1.5 font-semibold">⚠️ 停车罚款双倍！请务必合法停车</p>
+              <p className="text-white text-sm mt-1.5 font-semibold">
+                {holiday.bankOnly
+                  ? '只影响银行 —— 停车按平常算，不是双倍罚款'
+                  : '⚠️ 停车罚款双倍！请务必合法停车'}
+              </p>
             </div>
+          </div>
+        )}
+
+        {/* 假期预告 —— 当天才说太迟了，师傅要提前安排 */}
+        {快到的假期.length > 0 && (
+          <div className="bg-white rounded-xl shadow-sm px-4 py-3 flex items-start gap-2.5">
+            <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+            <div className="flex-1 text-sm">
+              {快到的假期.map(h => {
+                const n = dayjs(h.date).diff(today.startOf('day'), 'day')
+                return (
+                  <p key={h.date} className="text-gray-700">
+                    <span className="font-semibold">{n === 1 ? '明天' : `${n} 天后`}</span>
+                    {" "}{h.name.split(' ')[0]}
+                    <span className="text-gray-400 text-xs ml-1">（{h.date}）</span>
+                    {!h.bankOnly && <span className="text-amber-700 text-xs ml-1">停车罚款双倍</span>}
+                  </p>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ⚠️ 假期表过期提醒 —— 这块存在的唯一理由：
+            上一版只写到 2026，过期之后什么都不提醒，没人会发现。 */}
+        {表要过期.stale && (
+          <div className={`rounded-xl px-4 py-2.5 text-xs ${
+            表要过期.urgent ? 'bg-red-50 text-red-700' : 'bg-gray-50 text-gray-500'}`}>
+            {表要过期.urgent
+              ? `⚠️ 假期表只到 ${表要过期.until} 年，已经过期 —— 现在不会再提醒任何假期了，叫人更新。`
+              : `提醒：假期表只到 ${表要过期.until} 年底，该补下一年了。`}
           </div>
         )}
 
         {/* 喜喜提醒 · 天气 —— 老板 12-05
             ⚠️ 拿不到就整块不出现，绝不弹错 —— 天气是锦上添花，不能挡着师傅看订单 */}
-        {weather && weather.length > 0 && (
+        {weather?.days?.length > 0 && (
           <div className="bg-white rounded-xl shadow-sm overflow-hidden">
             <div className="px-4 py-2.5 border-b border-gray-100 flex items-center gap-2">
               <CloudSun size={16} className="text-sky-500" />
@@ -163,7 +213,19 @@ export default function Home() {
               <span className="text-xs text-gray-400">悉尼天气</span>
             </div>
             <div className="px-4 py-3 space-y-2">
-              {weather.slice(0, 2).map(d => (
+              {/* 实况 —— 老板 12-05 问「这个天气是时时的吗」。
+                  是，15 分钟一档，括号里写明是几点的数，不糊弄。*/}
+              {weather.now && (
+                <div className="flex items-center gap-2 text-sm pb-2 mb-1 border-b border-gray-100">
+                  <span className="font-semibold text-gray-700 w-9">现在</span>
+                  <span className="text-gray-500">{weather.now.sky}</span>
+                  <span className="text-gray-900 font-bold">{weather.now.temp}°C</span>
+                  {weather.now.rainNow && <span className="text-sky-600 font-semibold">正在下雨</span>}
+                  <span className="flex-1" />
+                  <span className="text-xs text-gray-300">{weather.now.at} 更新</span>
+                </div>
+              )}
+              {weather.days.slice(0, 2).map(d => (
                 <div key={d.date}>
                   <div className="flex items-center gap-2 text-sm">
                     <span className="font-semibold text-gray-700 w-9">{d.label}</span>

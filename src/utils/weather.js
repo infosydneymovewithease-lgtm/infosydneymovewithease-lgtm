@@ -12,13 +12,17 @@
 // ⚠️ 判断线必须和喜喜早报（xixi/brain/web.js 的 早报附加）【完全一样】。
 //    老板早上在手机上看到「明天下雨」，师傅在自己端上也得看到同一句，
 //    两边说法打架比没有更糟。改这里记得同步改那边。
+// ⚠️ current 是【实况】，不是预报 —— 老板 12-05 问「这个天气是时时的吗」。
+//    实测数据戳比悉尼当前时间晚 12 分钟，按 15 分钟一档更新。
+//    所以缓存只敢放 15 分钟，再久就对不上"现在"这两个字了。
 const URL = 'https://api.open-meteo.com/v1/forecast'
   + '?latitude=-33.87&longitude=151.21'
+  + '&current=temperature_2m,precipitation,weather_code,wind_speed_10m'
   + '&daily=weather_code,precipitation_probability_max,temperature_2m_max,temperature_2m_min,wind_speed_10m_max'
   + '&timezone=Australia/Sydney&forecast_days=3'
 
-const KEY = 'qx_weather_v1'
-const 缓存秒 = 60 * 60      // 一小时内不重复请求
+const KEY = 'qx_weather_v2'   // v1 的缓存结构没有实况，换个 key 让它自然失效
+const 缓存秒 = 15 * 60
 
 // WMO 天气码 → 人话
 const 码 = { 0:'晴', 1:'大部晴', 2:'多云', 3:'阴', 45:'雾', 48:'霜雾',
@@ -40,14 +44,14 @@ export function 天气提醒({ rain, high, wind }) {
 }
 
 /**
- * 取未来 3 天。
+ * 取实况 + 未来 3 天。返回 { now, days }
  * ⚠️ 拿不到就返回 null —— 调用方整块不显示。
  *    天气是锦上添花，绝不能挡着师傅看订单。
  */
 export async function fetchWeather() {
   try {
     const hit = JSON.parse(localStorage.getItem(KEY) || 'null')
-    if (hit && Date.now() - hit.at < 缓存秒 * 1000) return hit.days
+    if (hit && Date.now() - hit.at < 缓存秒 * 1000) return hit.data
   } catch { /* 缓存坏了就当没有 */ }
 
   try {
@@ -56,8 +60,10 @@ export async function fetchWeather() {
     const r = await fetch(URL, { signal: ac.signal })
     clearTimeout(timer)
     if (!r.ok) return null
-    const d = (await r.json())?.daily
+    const json = await r.json()
+    const d = json?.daily
     if (!d?.time?.length) return null
+    const c = json?.current
 
     const days = d.time.map((date, i) => {
       const rain = Number(d.precipitation_probability_max[i]) || 0
@@ -69,8 +75,17 @@ export async function fetchWeather() {
         sky: 码[d.weather_code[i]] || '',
         tips: 天气提醒({ rain, high, wind }) }
     })
-    try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), days })) } catch { /* 无痕模式 */ }
-    return days
+    const now = c ? {
+      temp: Math.round(Number(c.temperature_2m)),
+      rainNow: Number(c.precipitation) > 0,
+      sky: 码[c.weather_code] || '',
+      wind: Math.round(Number(c.wind_speed_10m)),
+      at: String(c.time || '').slice(11, 16),   // 「19:45」—— 让师傅知道这是几点的数
+    } : null
+
+    const data = { now, days }
+    try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), data })) } catch { /* 无痕模式 */ }
+    return data
   } catch {
     return null      // 断网、超时、被挡 —— 一律当没有
   }
