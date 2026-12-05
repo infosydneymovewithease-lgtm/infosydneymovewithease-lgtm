@@ -243,7 +243,7 @@ function Row({ row, nameOf, onOpen }) {
             <button key={s.id} onClick={() => onOpen(s)}
               className={`flex-1 rounded-lg border px-1.5 py-1 text-left text-[10px] leading-tight ${CELL[s.status]}`}>
               <span className="block font-bold truncate">
-                {s.item?.title || (s.status === 'empty' ? '＋ 待填' : '未命名')}
+                {s.title_override || s.item?.title || (s.status === 'empty' ? '＋ 待填' : '未命名')}
               </span>
               <span className="block mt-0.5 opacity-80">
                 {STATUS_LABEL[s.status]} · {SOURCE_LABEL[s.source_type]}
@@ -284,6 +284,12 @@ function SlotEditor({ slot, data, nameOf, busy, onClose, onSaveItem, onUpdateSlo
   // 复用格子自己的封面。老板 10-26：朋友圈那张现在只能跟着盼达走，没处换。
   // 空＝用原文那张，不是替换是覆盖。
   const [coverOv, setCoverOv] = useState(slot.cover_override || null)
+  // 老板 12-05：「盼达的小红书落下来到朋友圈，文案和图片都可以更改了，但是标题不行」
+  // 「好像只能选择」—— 下拉框只能挑一条现成的，没地方自己写。
+  // body_override 有、cover_override 有，就缺这一个，补齐就对称了。
+  // ⚠️ 这个名字【不会发出去】。「今天要发」那页对改写格子根本不显示标题，
+  //    小洁复制的只有正文。它纯粹是让排期表上两个格子能分清谁是谁。
+  const [titleOv, setTitleOv] = useState(slot.title_override || '')
   const [pickId, setPickId] = useState(slot.item_id || '')
   const [skipping, setSkipping] = useState(false)
   const [reason, setReason] = useState('')
@@ -310,6 +316,7 @@ function SlotEditor({ slot, data, nameOf, busy, onClose, onSaveItem, onUpdateSlo
         await onUpdateSlot(slot.id, {
           item_id: pickId ? Number(pickId) : null,
           cover_override: coverOv,
+          title_override: titleOv.trim() || null,
           ...(isRewrite ? { body_override: override } : {}),
         })
       } else {
@@ -364,6 +371,25 @@ function SlotEditor({ slot, data, nameOf, busy, onClose, onSaveItem, onUpdateSlo
                   {slot.source_type === 'clone' && '复刻＝一字不改。发布时自动去掉 #话题标签 —— 朋友圈用不上。'}
                   {slot.source_type === 'repost' && '转发＝直接把视频号那条转到朋友圈。'}
                   {isRewrite && '改写＝你提前改好一版存在这里，小洁发的时候一键复制，不用停下来改。'}
+                </p>
+              </div>
+
+              {/* 这条在排期表上叫什么 —— 老板 12-05：
+                  盼达的文案落到迁喜朋友圈，顶着「🚚 盼达搬家丨…」的名字，
+                  排期表上和原文那格长得一模一样，认不出哪个是哪个。
+                  ⚠️ 空着就跟原文的标题走，所以不填完全不影响现在的用法。 */}
+              <div>
+                <label className="text-xs text-gray-400 block mb-1">
+                  这条在排期表上叫什么 <span className="text-gray-300">· 可不填</span>
+                </label>
+                <input value={titleOv} onChange={e => setTitleOv(e.target.value)} disabled={!!slot.posted_at}
+                  placeholder={data.items.find(i => i.id === Number(pickId))?.title
+                    ? `不填就跟原文：${data.items.find(i => i.id === Number(pickId)).title}`
+                    : '比如：相册日常 · 朋友圈版'}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-red-400" />
+                <p className="text-xs text-gray-400 mt-1">
+                  只给你们自己看，<span className="text-gray-500">不会发出去</span> ——
+                  「今天要发」那页对改写的格子不显示标题，小洁复制的只有正文。
                 </p>
               </div>
 
