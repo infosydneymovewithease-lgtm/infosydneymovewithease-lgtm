@@ -1,7 +1,20 @@
 const KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY
 
-// 公司基地（远途费档位的锚点）
-export const COMPANY_ADDRESS = '6 Hammond Pl, Narwee NSW 2209'
+// 远途费档位的计算锚点
+//
+// ⚠️ 2026-12-06 从 Narwee 改到 Campsie（老板定）。
+//    这【不是】公司地址，是算远途费的参照点，所以不用跟仓库在一起。
+//
+//    为什么改：30km 是第一道收费线（过线加 0.5h 返程 + $30 油费）。
+//    从 Narwee 算，Chatswood 的真实地址是 31–33km —— 刚好过线一点点，
+//    而 Chatswood 是主要商业圈，等于一直在多收客人 $60–85。
+//    299 单有距离记录，其中 81 单卡在 25–35km 区间，
+//    差一两公里就决定客人要不要多掏钱。
+//
+//    实测对比（OSRM 驾车距离，订单量加权）：
+//      Narwee   Chatswood 28.7 / North Sydney 30.1🔴 / Castle Cove 33.9🔴  加权 19.2km
+//      Campsie  Chatswood 18.3 / North Sydney 22.4  / Castle Cove 26.2    加权 15.8km
+export const COMPANY_ADDRESS = 'Campsie NSW 2194, Australia'
 
 // Places Autocomplete (New) — Australian addresses
 export async function autocompleteAddress(input) {

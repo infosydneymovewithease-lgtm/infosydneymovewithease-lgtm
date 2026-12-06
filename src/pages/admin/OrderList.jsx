@@ -15,13 +15,14 @@ const VEHICLE_TO_GROUP = {
   '大卡车':   'large',
   '大卡三人': 'large',
   '双卡车':   'large',
+  '大卡小卡': 'large',   // 2026-12-06 新增
 }
 
 // 各组展示信息 + 本地容量配置（与 slotAvailability.js FALLBACK 对齐）
 const GROUP_META = {
   van:   { label: '面包车组', icon: '🚐', vehicles: ['面包车', '卡车单人'],          slotCap: 1, dailyCap: 5 },
   small: { label: '小卡车组', icon: '🚚', vehicles: ['小卡车', '小卡三人'],          slotCap: 2, dailyCap: 6 },
-  large: { label: '大卡车组', icon: '🛻', vehicles: ['大卡车', '大卡三人', '双卡车'], slotCap: 1, dailyCap: 2 },
+  large: { label: '大卡车组', icon: '🛻', vehicles: ['大卡车', '大卡三人', '双卡车', '大卡小卡'], slotCap: 1, dailyCap: 2 },
 }
 
 const STATUS_TABS = [

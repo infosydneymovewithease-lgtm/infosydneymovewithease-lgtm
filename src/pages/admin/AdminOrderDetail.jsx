@@ -21,7 +21,7 @@ const STATUS_FLOW = ORDER_STATUSES
 const VEHICLE_TO_GROUP = {
   '面包车': 'van', '卡车单人': 'van',
   '小卡车': 'small', '小卡三人': 'small',
-  '大卡车': 'large', '大卡三人': 'large', '双卡车': 'large',
+  '大卡车': 'large', '大卡三人': 'large', '双卡车': 'large', '大卡小卡': 'large',
 }
 const MOVING_VEHICLES = Object.keys(VEHICLE_TO_GROUP)
 

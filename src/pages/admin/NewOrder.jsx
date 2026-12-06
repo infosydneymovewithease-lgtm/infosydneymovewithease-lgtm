@@ -67,6 +67,7 @@ const VEHICLE_TO_GROUP = {
   '大卡车':   'large',
   '大卡三人': 'large',
   '双卡车':   'large',
+  '大卡小卡': 'large',   // 2026-12-06 新增
 }
 
 // Cleaning service constants — mirrored from CleanBooking.jsx

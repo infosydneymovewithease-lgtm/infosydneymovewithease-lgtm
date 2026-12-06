@@ -8,7 +8,13 @@ export const VEHICLES = {
   '小卡三人': { label: '小卡车 (3人)',   hourlyRate: 160, minHours: 2, returnFee: 160, overtimeHalf: 80,   people: 3 },
   '大卡车':   { label: '大卡车 (2人)',   hourlyRate: 120, minHours: 2, returnFee: 120, overtimeHalf: 60,   people: 2 },
   '大卡三人': { label: '大卡车 (3人)',   hourlyRate: 165, minHours: 2, returnFee: 165, overtimeHalf: 82.5, people: 3 },
-  '双卡车':   { label: '双卡车 (4人)',   hourlyRate: 220, minHours: 2, returnFee: 220, overtimeHalf: 110,  people: 4 },
+  // ⚠️ 2026-12-06 老板：双卡车实际有【两种组合】，价格不一样。
+  //    「大卡车加小卡每小时加 10 刀，小卡加小卡 220」
+  //    原来只有一个 '双卡车' $220，分不出组合 —— 用大卡+小卡的单每小时少收 $10。
+  //    ⚠️ key '双卡车' 不能改：历史订单的 vehicle 字段存着它，改了对不上。
+  //       所以沿用它表示「小卡+小卡」，新增 '大卡小卡' 表示另一种。
+  '双卡车':   { label: '双卡车·小卡+小卡 (4人)', hourlyRate: 220, minHours: 2, returnFee: 220, overtimeHalf: 110, people: 4 },
+  '大卡小卡': { label: '双卡车·大卡+小卡 (4人)', hourlyRate: 230, minHours: 2, returnFee: 230, overtimeHalf: 115, people: 4 },
 }
 
 // 楼梯费：每层每次一次性收费
