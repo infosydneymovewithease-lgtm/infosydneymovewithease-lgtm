@@ -52,10 +52,10 @@ import MoveBooking from './pages/customer/MoveBooking'
 import MoveLandingPage from './pages/customer/MoveLandingPage'
 import StorageBooking from './pages/customer/StorageBooking'
 import IkeaBooking from './pages/customer/IkeaBooking'
-import CleanBooking from './pages/customer/CleanBooking'
-import SecondhandHome from './pages/customer/SecondhandHome'
-import SecondhandSubmit from './pages/customer/SecondhandSubmit'
-import SecondhandStore from './pages/customer/SecondhandStore'
+// import CleanBooking from './pages/customer/CleanBooking'   // 2026-12-06 下架，路由见下
+// import SecondhandHome from './pages/customer/SecondhandHome'   // 2026-12-06 下架，路由见下
+// import SecondhandSubmit from './pages/customer/SecondhandSubmit'   // 2026-12-06 下架，路由见下
+// import SecondhandStore from './pages/customer/SecondhandStore'   // 2026-12-06 下架，路由见下
 import MyOrder from './pages/customer/MyOrder'
 import SecondhandListingForm from './pages/admin/SecondhandListingForm'
 
@@ -141,10 +141,27 @@ function AppRoutes() {
       <Route path="/book/move" element={<MoveBooking />} />
       <Route path="/book/storage" element={<StorageBooking />} />
       <Route path="/book/ikea" element={<IkeaBooking />} />
-      <Route path="/book/clean" element={<CleanBooking />} />
+      {/* ⚠️ 2026-12-06 下架（老板）：
+             清洁 —— 「现在还没有清洁服务呢，以后会考虑合作的，现在不行」
+             二手 —— 「可以先下架吧」，但【优先级排在清洁前面】，是要做的
+
+          光把首页入口去掉不够 —— 这两个地址可能已经被 Google 收录，
+          有人搜「悉尼清洁」点进来照样能提交一个我们做不了的单。
+          所以路由直接转回首页。
+
+          ⚠️ 代码一行没删。重新上架＝把下面注释掉的四行放回来，外加：
+             · 清洁：CleanBooking 的 handleSubmit 和寄存那条一样，
+                     不 await 不 catch，失败了客人还是看到成功页 —— 开之前先修
+             · 二手：secondhand_leads / secondhand_listings 两张表线上没建，
+                     现在只写 localStorage，要先接数据库 */}
+      <Route path="/book/clean" element={<Navigate to="/" replace />} />
+      <Route path="/book/secondhand" element={<Navigate to="/" replace />} />
+      <Route path="/book/secondhand/sell" element={<Navigate to="/" replace />} />
+      <Route path="/book/secondhand/browse" element={<Navigate to="/" replace />} />
+      {/* <Route path="/book/clean" element={<CleanBooking />} />
       <Route path="/book/secondhand" element={<SecondhandHome />} />
       <Route path="/book/secondhand/sell" element={<SecondhandSubmit />} />
-      <Route path="/book/secondhand/browse" element={<SecondhandStore />} />
+      <Route path="/book/secondhand/browse" element={<SecondhandStore />} /> */}
 
       {/* ── Staff login ── */}
       <Route path="/login" element={<Login />} />

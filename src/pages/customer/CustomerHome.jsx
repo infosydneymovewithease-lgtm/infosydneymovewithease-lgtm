@@ -477,7 +477,11 @@ export default function CustomerHome() {
           {[
             { emoji: '🛋️', name: 'IKEA 提货安装',  desc: '提货 + 运输 + 组装一站式，省心省力',           path: '/book/ikea' },
             { emoji: '📦', name: '物品寄存',        desc: '灵活按周计费，安全仓储，随时取回',            path: '/book/storage' },
-            { emoji: '🛒', name: '二手物品',        desc: '本地华人二手交易，发布闲置，淘到好物',         path: '/book/secondhand' },
+            // 二手 2026-12-06 下架 —— 老板：「可以先下架吧」。
+            // 页面和后台都写好了（7.5 万字节），但数据只存浏览器 localStorage，
+            // secondhand_leads / secondhand_listings 两张表线上没建 ——
+            // 客人发布完换台手机就没了。接上数据库再放回来。
+            // ⚠️ 老板说它的优先级【排在清洁前面】，是要做的，不是不做。
           ].map(s => (
             <button key={s.name} onClick={() => navigate(s.path)}
               className="bg-white rounded-2xl p-8 text-left transition-all hover:scale-[1.02]"

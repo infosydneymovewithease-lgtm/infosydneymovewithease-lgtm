@@ -28,7 +28,8 @@ const SERVICES = [
   { emoji: '🚚', name: '搬家服务',   path: '/book/move'    },
   { emoji: '🛋️', name: 'IKEA提货',  path: '/book/ikea'    },
   { emoji: '📦', name: '物品寄存',   path: '/book/storage' },
-  { emoji: '✨', name: '清洁服务',   path: '/book/clean'   },
+  // 清洁 2026-12-06 下架 —— 老板：「现在还没有清洁服务呢，以后会考虑合作的」
+  // { emoji: '✨', name: '清洁服务',   path: '/book/clean'   },
 ]
 
 export default function ProfilePage() {

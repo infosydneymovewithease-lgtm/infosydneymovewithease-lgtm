@@ -46,6 +46,14 @@ export default function StorageBooking() {
   const [submitted,    setSubmitted]    = useState(false)
   const [orderId,      setOrderId]      = useState(null)
   const [errors,       setErrors]       = useState({})
+  // ⚠️ 2026-12-06 修：原来 handleSubmit 调 createStorageOrder 【不 await 不 catch】。
+  //    createStorageOrder 是 async —— 所以 order 拿到的是 Promise，
+  //    order.id 永远 undefined，成功页上「订单号：」后面是空的。
+  //    更糟的是写库失败时异常进了 unhandled rejection，
+  //    客人照样看到「预约成功」，然后在家等一辆永远不会来的车。
+  //    搬家那条流程（MoveBooking）一直是对的，这里照它改。
+  const [submitting,   setSubmitting]   = useState(false)
+  const [submitError,  setSubmitError]  = useState('')
   const [boxesNeeded,  setBoxesNeeded]  = useState(0)
   const [wrapNeeded,   setWrapNeeded]   = useState(0)
 
@@ -95,9 +103,12 @@ export default function StorageBooking() {
     return Object.keys(e).length === 0
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (!validate()) return
-    const order = createStorageOrder({
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+    const order = await createStorageOrder({
       customerName:     form.name,
       customerPhone:    form.phone,
       wechat:           form.wechat,
@@ -124,8 +135,14 @@ export default function StorageBooking() {
       serviceType:       '寄存',
       requestedMaterials: (boxesNeeded > 0 || wrapNeeded > 0) ? { boxes: boxesNeeded, wrapItems: wrapNeeded } : null,
     })
-    setOrderId(order.id)
+    setOrderId(order.orderNo || order.id)
     setSubmitted(true)
+    } catch (err) {
+      console.error('[寄存预约] 提交失败：', err)
+      setSubmitError(err.message || '提交失败了，请重试，或直接微信联系我们')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   /* ── Success ── */
@@ -576,10 +593,22 @@ export default function StorageBooking() {
             className="hidden" onChange={handleDepositUpload} />
         </div>
 
-        <button onClick={handleSubmit}
-          className="w-full py-4 rounded-2xl text-white font-bold text-sm shadow-sm"
+        {/* ⚠️ 提交失败必须让客人【看得见】。原来失败是静默的，
+            客人看到成功页就走了 —— 比报错糟得多。 */}
+        {submitError && (
+          <div className="bg-red-50 border border-red-200 rounded-2xl px-4 py-3 mb-3">
+            <p className="text-red-700 text-sm font-semibold">{submitError}</p>
+            <a href="https://u.wechat.com/" onClick={e => { e.preventDefault()
+                 navigator.clipboard?.writeText('qianxibanjia888') }}
+              className="text-red-600 text-xs underline mt-1 inline-block">
+              微信号 qianxibanjia888（点一下复制）
+            </a>
+          </div>
+        )}
+        <button onClick={handleSubmit} disabled={submitting}
+          className="w-full py-4 rounded-2xl text-white font-bold text-sm shadow-sm disabled:opacity-60"
           style={{ background: GRAD }}>
-          提交寄存预约
+          {submitting ? '提交中…' : '提交寄存预约'}
         </button>
         <div className="h-4" />
       </div>

@@ -35,8 +35,12 @@ export default function DesktopFooter() {
               { label: '搬家服务',     path: '/book/move' },
               { label: 'IKEA 提货安装', path: '/book/ikea' },
               { label: '物品寄存',     path: '/book/storage' },
-              { label: '保洁服务',     path: '/book/clean' },
-              { label: '二手交易',     path: '/book/secondhand' },
+              // 老板 2026-12-06 下架：
+              //   保洁 —— 「现在还没有清洁服务呢，以后会考虑合作的，现在不行」
+              //            548 单历史里一单清洁都没有，挂在这儿是在接一个做不了的单
+              //   二手 —— 「可以先下架吧」。它的数据只存在浏览器 localStorage 里，
+              //            secondhand_leads / secondhand_listings 两张表线上没建
+              // ⚠️ 代码一行没删，重新上架就是把这两行放回来（外加二手要先接数据库）
             ].map(s => (
               <li key={s.path}>
                 <button onClick={() => navigate(s.path)}
