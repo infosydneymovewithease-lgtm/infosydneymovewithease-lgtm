@@ -38,14 +38,24 @@ export default function Settings() {
     }
     addStaffMember({
       ...newStaff,
-      canDrive: newStaff.isDriver ? ['面包车','小卡车','大卡车'] : [],
+      // ⚠️ 12-06 改：原来勾「司机」一次性给三种车。
+      //    新人多半只能先开面包车（小宇就是这情况），默认给最小的，
+      //    能开什么在编辑里逐个勾。给多了比给少了危险。
+      canDrive: newStaff.isDriver ? ['面包车'] : [],
     })
     setNewStaff({ name: '', username: '', password: '', role: 'worker', isDriver: false })
     setShowAddStaff(false)
   }
 
+  // ⚠️ 2026-12-06 老板：「小宇上周考完驾驶成功拿到红 P 了，所以我让他开面包车了，
+  //    过一段时间历练也可能派给他小卡车」
+  //    改之前这里【只带了 name/username/password/role】——
+  //    现有员工的司机身份根本改不了，只有新增员工时能勾，而且一勾就是三种车全给。
   function openEdit(s) {
-    setEditingStaff({ id: s.id, name: s.name, username: s.username, password: '', role: s.role })
+    setEditingStaff({
+      id: s.id, name: s.name, username: s.username, password: '', role: s.role,
+      canDrive: Array.isArray(s.canDrive) ? [...s.canDrive] : [],
+    })
   }
 
   // 10-14：原来是 fire-and-forget，写失败了也照样关弹窗、照样显示新名字。
@@ -56,6 +66,12 @@ export default function Settings() {
     if (!editingStaff) return
     const updates = { name: editingStaff.name, role: editingStaff.role, username: editingStaff.username }
     if (editingStaff.password) updates.password = editingStaff.password
+    // 12-06：会开什么车。isDriver 跟着 canDrive 走 —— 和 AppContext 新增员工时
+    // 同一条规则（isDriver = canDrive 非空），免得两处判断漂移。
+    if (editingStaff.role === 'worker') {
+      updates.canDrive = editingStaff.canDrive
+      updates.isDriver = editingStaff.canDrive.length > 0
+    }
     setStaffErr('')
     try { await updateStaffMember(editingStaff.id, updates); setEditingStaff(null) }
     catch (e) { setStaffErr(e.message) }
@@ -188,6 +204,36 @@ export default function Settings() {
                       ))}
                     </div>
                   </Field>
+                  {/* 会开什么车 —— 老板 12-06 为小宇加的。
+                      ⚠️ 这只影响【派单时客服看到的标签】，不强制拦截 ——
+                         系统不该比人还死板，但客服得看得见谁能开什么。
+                      ⚠️ 工资的车型加成在另一张表（staff_rate.driver_rates），
+                         勾了这里【不会】自动加工资，那个要单独设（见 SQL 56）。 */}
+                  {editingStaff.role === 'worker' && (
+                    <Field label="会开什么车">
+                      <div className="grid grid-cols-3 gap-2">
+                        {['面包车','小卡车','大卡车'].map(v => {
+                          const on = editingStaff.canDrive.includes(v)
+                          return (
+                            <button key={v} type="button"
+                              onClick={() => setEditingStaff(f => ({ ...f,
+                                canDrive: on ? f.canDrive.filter(x => x !== v) : [...f.canDrive, v] }))}
+                              className={`py-2 rounded-xl border-2 text-xs font-semibold transition-colors ${
+                                on ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 text-gray-500'
+                              }`}>
+                              {v}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <p className="text-xs text-gray-400 mt-1.5">
+                        {editingStaff.canDrive.length === 0
+                          ? '一个都不勾 = 不是司机，派单时显示「工人」'
+                          : `派单时显示：司机 · ${editingStaff.canDrive.slice(0, 2).join('/')}`}
+                      </p>
+                    </Field>
+                  )}
+
                   <div className="pt-1 text-xs text-gray-400 bg-gray-50 rounded-xl px-3 py-2 space-y-0.5">
                     <p><span className="font-semibold text-red-700">管理员</span> — 可看全部菜单，含工资/客户主档/系统设置</p>
                     <p><span className="font-semibold text-purple-600">客服经理</span> — 客服全部 + 团队今日/每日对账/客户主档/工资结算</p>
