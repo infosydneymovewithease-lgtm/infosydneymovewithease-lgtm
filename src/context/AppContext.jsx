@@ -1078,7 +1078,7 @@ export function AppProvider({ children }) {
   // 周/月/上周/上月每个窗口都要一套，改口径时两边都得改。
 
   async function getPeriodData(from, to) {
-    const [logs, breaks, inq, posts, closes, confirms, checks, fixes] = await Promise.all([
+    const [logs, breaks, inq, posts, closes, confirms, checks, fixes, visits] = await Promise.all([
       supabase.from('daily_work_log').select('*').gte('work_date', from).lte('work_date', to),
       supabase.from('break_record').select('*').gte('work_date', from).lte('work_date', to),
       supabase.from('platform_inquiry').select('*').gte('log_date', from).lte('log_date', to),
@@ -1089,11 +1089,16 @@ export function AppProvider({ children }) {
       supabase.from('team_day_confirm').select('*').gte('work_date', from).lte('work_date', to),
       supabase.from('order_reconciled').select('*').gte('work_date', from).lte('work_date', to),
       supabase.from('reconcile_log').select('*').gte('work_date', from).lte('work_date', to),
+      // 老板 2026-12-06：官网访问统计。见 utils/visitLog.js 和 SQL 54
+      // ⚠️ 这张表【可能还不存在】（SQL 没跑的时候）—— 查不到就当空的，
+      //    绝不能因为它让整份周月汇总打不开。
+      supabase.from('site_visit').select('*').gte('visit_date', from).lte('visit_date', to),
     ])
     return {
       logs: logs.data || [], breaks: breaks.data || [],
       inquiries: inq.data || [], posts: posts.data || [], closes: closes.data || [],
       confirms: confirms.data || [], checks: checks.data || [], fixes: fixes.data || [],
+      visits: visits?.data || [],
     }
   }
 

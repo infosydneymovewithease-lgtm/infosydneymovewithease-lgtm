@@ -8,6 +8,7 @@ import AddressAutocomplete from '../../components/AddressAutocomplete'
 import { getRemoteDistanceKm } from '../../utils/googleMaps'
 import { calcRemoteSurcharge } from '../../utils/remoteFee'
 import { normalizeImageFile } from '../../utils/imageUpload'
+import { entrySource } from '../../utils/entrySource'
 
 const SERVICES = [
   { key: 'pickup',   label: 'IKEA 代购提货', desc: '我们前往 IKEA 代为提取您的订单', icon: '🛒' },
@@ -152,7 +153,8 @@ export default function IkeaBooking() {
       ikeaQRCode:       qrFile || null,
       items:            form.items,
       notes:            form.notes,
-      source:           '官网自助预约',
+      source:           entrySource(),   // ⚠️ 原来写死「官网自助预约」——
+        // 客人从小红书点链接进这一页，来源就丢了。12-06 改成和搬家一样读 URL。
       status:           '待确认',
       quote:            totalEstimate,
       quoteNote:        quoteParts.join(' '),

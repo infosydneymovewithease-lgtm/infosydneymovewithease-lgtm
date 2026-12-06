@@ -17,6 +17,7 @@ import { normalizeImageFile } from '../../utils/imageUpload'
 import dayjs from 'dayjs'
 import MaterialsPicker from '../../components/MaterialsPicker'
 import { EMPTY_MATERIALS, materialsCostOf, hasMaterials } from '../../utils/materials'
+import { SOURCE_BUTTONS } from '../../data/channels'
 
 // Upload an image to Supabase Storage with base64 fallback. Returns { name, url? , data? }.
 async function uploadImage(rawFile, bucket = 'deposit-screenshots') {
@@ -39,7 +40,9 @@ async function uploadImage(rawFile, bucket = 'deposit-screenshots') {
 
 const SERVICE_TYPES = ['搬家', '寄存', 'IKEA 提货', '清洁服务', '二手物品', '其他']
 const VEHICLE_KEYS = Object.keys(VEHICLES)
-const SOURCES = ['官网', '微信', '小红书', '抖音', 'TikTok', '转介绍', '师傅内部介绍', '商业合作', '电话', '其他']
+// ⚠️ 12-06：按钮搬去 data/channels.js，和客户端共用一份词表。
+//    原来这里写「官网」，客户端写「官网自助预约」—— 统计时是两行。
+const SOURCES = SOURCE_BUTTONS
 const FRAGILE_OPTIONS = ['大理石桌', '玻璃餐桌', '鱼缸', '镜子', '艺术品', '高端家具', '钢琴', '大电视(65寸+)', '易损柜体', '其他']
 // ⚠️ 2026-10-31 老板：建单取消折扣。两个理由，各自独立：
 //   ①「师傅和客服不需要那么大的优惠权利」—— 九折在 $500 的单上是 $50，

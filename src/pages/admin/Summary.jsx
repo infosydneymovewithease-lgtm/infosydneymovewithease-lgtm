@@ -14,6 +14,7 @@ import {
   overview, staffStats, insights, gaps, recentMonths, periodRange,
 } from '../../utils/summary'
 import { Lock, Save, Check } from 'lucide-react'
+import { tallyBySource, normalizeSource } from '../../data/channels'
 
 const money = n => `$${(Number(n) || 0).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const pct = n => n == null ? '—' : `${(n * 100).toFixed(0)}%`
@@ -28,7 +29,7 @@ export default function Summary() {
   //    月份本来就能选，周却写死用 today —— periodRange('week', 任意日期)
   //    本来就支持任意一周，只是界面上没给入口。
   const [weekAnchor, setWeekAnchor] = useState(today)
-  const [data, setData] = useState({ logs: [], breaks: [], inquiries: [], posts: [], closes: [] })
+  const [data, setData] = useState({ logs: [], breaks: [], inquiries: [], posts: [], closes: [], visits: [] })
   const [returns, setReturns] = useState([])
   const [content, setContent] = useState({ items: [], slots: [] })
   const [note, setNote] = useState('')
@@ -63,6 +64,36 @@ export default function Summary() {
   const ov = useMemo(() => overview(orders, range.from, range.to, staffRates), [orders, range, staffRates])
   const months = useMemo(() => recentMonths(today, 6), [today])
   const ins = useMemo(() => insights(orders, months), [orders, months])
+
+  // 老板 2026-12-06：渠道结构 + 官网流量
+  // ⚠️ 渠道必须过 normalizeSource —— 客户自助写「小红书落地页」、
+  //    客服手填写「小红书」，不归一化就是两行。见 data/channels.js
+  const 渠道 = useMemo(
+    () => tallyBySource((orders || []).filter(o =>
+      o.date >= range.from && o.date <= range.to && o.status !== '已取消')),
+    [orders, range])
+
+  const 流量 = useMemo(() => {
+    const v = data.visits || []
+    const 预订页 = ['/book/move', '/book/storage', '/book/ikea']
+    const 按页Map = new Map(); const 按源Map = new Map()
+    let 总 = 0, 进 = 0
+    for (const r of v) {
+      const n = Number(r.visitors) || 0
+      总 += n
+      if (预订页.includes(r.path)) 进 += n
+      按页Map.set(r.path, (按页Map.get(r.path) || 0) + n)
+      按源Map.set(r.source, (按源Map.get(r.source) || 0) + n)
+    }
+    // 官网来的成交：订单表里 source 归一化后是「官网自助预约」的
+    const 成交 = (orders || []).filter(o =>
+      o.date >= range.from && o.date <= range.to && o.status !== '已取消'
+      && normalizeSource(o.source) === '官网自助预约').length
+    const 按页 = [...按页Map.entries()].sort((a, b) => b[1] - a[1])
+    return { 总访客: 总, 进预订页: 进, 成交,
+      按页, 最多: Math.max(1, ...按页.map(x => x[1])),
+      按来源: [...按源Map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6) }
+  }, [data.visits, orders, range])
   const rows = useMemo(() => staffStats({ ...data, returns, items: content.items, orders, from: range.from, to: range.to, staffIds }),
     [data, returns, content, orders, range, staffIds])
   const problems = useMemo(() => gaps({ ...data, orders, accounts: config.channelAccounts,
@@ -256,9 +287,59 @@ export default function Summary() {
               </div>
             )
           })}
-          <p className="text-xs text-gray-400 mt-3 pt-3 border-t border-dashed border-gray-200">
-            渠道结构（哪个号带来多少单）需要「获客来源」字段 —— 老板暂缓，做了就能显示
-          </p>
+          {/* ⚠️ 这儿原来写着「渠道结构需要【获客来源】字段 —— 老板暂缓，做了就能显示」。
+              那是过期的说明：source 字段一直都有，549 单全都记着。12-06 补上。 */}
+          <div className="mt-3 pt-3 border-t border-dashed border-gray-200">
+            <p className="text-xs text-gray-400 mb-2">渠道结构（归一化后，小红书和小红书落地页不再分两行）</p>
+            {渠道.length === 0 ? (
+              <p className="text-xs text-gray-300">这段时间没有订单</p>
+            ) : 渠道.slice(0, 8).map(c => {
+              const tot = 渠道.reduce((s, x) => s + x.count, 0)
+              return (
+                <div key={c.label} className="flex items-center gap-3 py-1 text-sm">
+                  <span className="w-24 shrink-0 truncate" title={c.label}>{c.label}</span>
+                  <div className="flex-1 h-1.5 bg-gray-100 rounded">
+                    <div className="h-full rounded" style={{ width: `${c.count / tot * 100}%`,
+                      background: 'linear-gradient(90deg,#1e3a5f,#3b82f6)' }} />
+                  </div>
+                  <span className="font-mono text-xs text-gray-500 w-20 text-right">
+                    {c.count} 单{c.amount > 0 && <span className="text-gray-300"> ${Math.round(c.amount)}</span>}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </Card>
+      )}
+
+      {/* ⑤ 官网流量 —— 老板 2026-12-06：「接流量统计可不可以在后台量化自动」
+          ⚠️ 为什么放这儿不放工作台：工作台是客服每天干活的地方，加这个会稀释
+             真正要处理的事。放这儿才能和同期的单量、金额在同一屏对比。
+          ⚠️ SQL 54 没跑的时候这块【整个不出现】，不报错 —— 它是分析，不是业务。 */}
+      {isBoss && 流量.总访客 > 0 && (
+        <Card title="官网流量" lock hint="只统计客人，员工自己打开不计；同一人当天同一页只算一次">
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            <Mini label="访客" value={流量.总访客} sub="去重后的人次" />
+            <Mini label="进了预订页" value={流量.进预订页} sub="搬家/寄存/IKEA" />
+            <Mini label="官网成交" value={`${流量.成交} 单`}
+              sub={流量.进预订页 > 0 ? `转化 ${(流量.成交 / 流量.进预订页 * 100).toFixed(0)}%` : '—'}
+              warn={流量.进预订页 >= 10 && 流量.成交 === 0} />
+          </div>
+          {流量.按页.map(([p, n]) => (
+            <div key={p} className="flex items-center gap-3 py-1 text-sm">
+              <span className="w-28 shrink-0 font-mono text-xs text-gray-500">{p}</span>
+              <div className="flex-1 h-1.5 bg-gray-100 rounded">
+                <div className="h-full rounded" style={{ width: `${n / 流量.最多 * 100}%`,
+                  background: 'linear-gradient(90deg,#065f46,#10b981)' }} />
+              </div>
+              <span className="font-mono text-xs text-gray-500 w-14 text-right">{n} 人</span>
+            </div>
+          ))}
+          {流量.按来源.length > 1 && (
+            <p className="text-xs text-gray-400 mt-3 pt-3 border-t border-dashed border-gray-200">
+              来源：{流量.按来源.map(([s, n]) => `${s} ${n}`).join('　')}
+            </p>
+          )}
         </Card>
       )}
 

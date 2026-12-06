@@ -7,6 +7,7 @@ import dayjs from 'dayjs'
 import { getStorageRates, FREE_SUPPLIES_LABEL, SUPPLIES_NOTICE } from '../../data/storageRates'
 import AddressAutocomplete from '../../components/AddressAutocomplete'
 import { normalizeImageFile } from '../../utils/imageUpload'
+import { entrySource } from '../../utils/entrySource'
 
 const VEHICLES = [
   { id: 'van',   name: '面包车', rate: 60,  desc: '小件/纸箱为主' },
@@ -130,7 +131,8 @@ export default function StorageBooking() {
       depositScreenshot: depositFile || null,
       depositStatus:     '已上传截图',
       paymentStatus:     '定金',
-      source:            '官网自助预约',
+      source:            entrySource(),   // ⚠️ 原来写死「官网自助预约」——
+        // 客人从小红书点链接进这一页，来源就丢了。12-06 改成和搬家一样读 URL。
       status:            '待确认',
       serviceType:       '寄存',
       requestedMaterials: (boxesNeeded > 0 || wrapNeeded > 0) ? { boxes: boxesNeeded, wrapItems: wrapNeeded } : null,

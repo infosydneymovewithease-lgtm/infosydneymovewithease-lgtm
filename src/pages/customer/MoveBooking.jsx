@@ -12,6 +12,7 @@ import { calcRemoteSurcharge } from '../../utils/remoteFee'
 import { SLOT_CONFIG, fetchSlotsAvailability } from '../../utils/slotAvailability'
 import { VAN_PROMO_DISCOUNT } from '../../data/vehicles'
 import { normalizeImageFile } from '../../utils/imageUpload'
+import { entrySource } from '../../utils/entrySource'
 
 const GRAD   = 'linear-gradient(135deg, #A52535, #C0392B)'
 const BG     = '#F7F7F7'
@@ -85,22 +86,10 @@ export default function MoveBooking() {
   // ── Source tracking from URL (?source=xxx) 或 sessionStorage（CustomerHome 入口捕获） ──
   // URL 优先（直接打开 booking 页带 source），否则读 sessionStorage 兜底
   // （客户先到首页带 source 再点立即预约的场景）
-  const sourceLabel = (() => {
-    const sp = new URLSearchParams(location.search)
-    const raw = sp.get('source') || sessionStorage.getItem('entry_source')
-    const map = {
-      xiaohongshu_landing: '小红书落地页',
-      xiaohongshu:         '小红书',
-      douyin:              '抖音',
-      tiktok:              'TikTok',
-      wechat:              '微信',
-      gbp:                 'Google Business',
-      facebook:            'Facebook',
-      instagram:           'Instagram',
-      truck_qr:            '货车 QR 码',
-    }
-    return map[raw] || (raw ? `自定义: ${raw}` : '官网自助预约')
-  })()
+  // ⚠️ 2026-12-06：映射表搬去 data/channels.js —— 原来这里一份、
+  //    NewOrder 的 SOURCES 一份，两份各写各的，「小红书落地页」和「小红书」
+  //    会在统计里分成两行。
+  const sourceLabel = entrySource()
 
   const initId = location.state?.vehicleId ?? null
   const [step, setStep]           = useState(initId ? 1 : 0)

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { logVisit } from './utils/visitLog'
 import { AppProvider, useApp } from './context/AppContext'
 import ErrorBoundary from './components/ErrorBoundary'
 import VersionWatch from './components/VersionWatch'
@@ -125,8 +126,22 @@ function AdminOnly({ children }) {
   return children
 }
 
+// 官网访问统计 —— 老板 2026-12-06
+// ⚠️ 为什么不挂在 CustomerLayout：它只包了首页/攻略/订单/我的四页，
+//    /book/move 和 /book/storage【不在里面】（预订流程是独立全屏路由）——
+//    而那两页恰恰是漏斗最关键的一环，漏了就等于没统计。
+//    所以挂在路由层，一处覆盖全部。
+//    员工、爬虫、重复访问的过滤在 utils/visitLog.js 里，SQL 那边还有一层路径白名单。
+function VisitTracker() {
+  const { pathname } = useLocation()
+  useEffect(() => { logVisit(pathname) }, [pathname])
+  return null
+}
+
 function AppRoutes() {
   return (
+    <>
+    <VisitTracker />
     <Routes>
       {/* ── Customer portal with bottom nav ── */}
       <Route element={<CustomerLayout />}>
@@ -212,6 +227,7 @@ function AppRoutes() {
 
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   )
 }
 
