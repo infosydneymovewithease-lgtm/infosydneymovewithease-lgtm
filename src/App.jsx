@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { logVisit } from './utils/visitLog'
 import { AppProvider, useApp } from './context/AppContext'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -132,6 +132,34 @@ function AdminOnly({ children }) {
 //    而那两页恰恰是漏斗最关键的一环，漏了就等于没统计。
 //    所以挂在路由层，一处覆盖全部。
 //    员工、爬虫、重复访问的过滤在 utils/visitLog.js 里，SQL 那边还有一层路径白名单。
+// 线下码的中转站 —— 老板 2026-12-09
+//
+// ⚠️ 为什么不让 QR 码直接指向目标页：
+//    印在车身、工作服上的码【改不了】。今天指首页，下周报价器做好了想换，
+//    车上那张已经贴死了。所以码里印中转地址，跳哪儿由这里说了算。
+//
+// ⚠️ 2026-05-09 生成过一版直接指首页的，七个月没贴，截图也丢了，
+//    期间 0 单来自货车 QR —— 这次顺便把它做成改得动的。
+const 线下码 = {
+  truck:   { to: '/',  src: 'truck_qr',   label: '货车车身' },
+  uniform: { to: '/',  src: 'uniform_qr', label: '工作服' },
+  card:    { to: '/',  src: 'card_qr',    label: '名片' },
+  box:     { to: '/',  src: 'box_qr',     label: '纸箱贴纸' },
+}
+// 报价器上线后，把上面的 to 改成 '/quote' 就行，车上的码不用动
+
+function GoRedirect() {
+  const { code } = useParams()
+  const hit = 线下码[code]
+  useEffect(() => {
+    const src = hit?.src || code || 'offline_qr'
+    try { sessionStorage.setItem('entry_source', src) } catch { /* 无痕 */ }
+    logVisit('/go/' + (hit ? code : 'unknown'))
+  }, [code, hit])
+  // 认不出的码也不要 404 —— 印出去的东西收不回来，宁可回首页
+  return <Navigate to={`${hit?.to || '/'}?source=${hit?.src || 'offline_qr'}`} replace />
+}
+
 function VisitTracker() {
   const { pathname } = useLocation()
   useEffect(() => { logVisit(pathname) }, [pathname])
@@ -143,6 +171,8 @@ function AppRoutes() {
     <>
     <VisitTracker />
     <Routes>
+      {/* 线下码中转 —— 车身/工作服/名片/纸箱，印一次，目标随时改 */}
+      <Route path="/go/:code" element={<GoRedirect />} />
       {/* ── Customer portal with bottom nav ── */}
       <Route element={<CustomerLayout />}>
         <Route path="/" element={<CustomerHome />} />
