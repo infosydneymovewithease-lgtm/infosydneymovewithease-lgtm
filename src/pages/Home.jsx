@@ -36,18 +36,23 @@ export default function Home() {
   // 一键确认寄存单 —— 和详情页步骤条共用 utils/storage.js 里那一份规则
   const confirmStorage = order => updateStorageOrder(order.id, storageStepUpdates(order, 'confirmed'))
   const navigate = useNavigate()
+  // ⚠️ 2026-12-18 修白屏：today / sydneyTodayStr 必须在用到它们的行【之前】声明。
+  //    12-05 那次我把「快到的假期」插在了 sydneyTodayStr 声明的上面 ——
+  //    const 有暂时性死区（TDZ），提前访问直接抛
+  //    「Cannot access 'm' before initialization」，整个师傅端白屏。
+  //    ⚠️ build 和 eslint 都没报，因为语法完全合法，只有运行时才炸。
+  const today = dayjs()
+  const sydneyTodayStr = today.format('YYYY-MM-DD')
+  const myOrders = getMyOrders()
+  const myStorageOrders = getMyStorageOrders()
+
   const holiday = getTodayHoliday()
   // 老板 12-05：「还有你说的节日罚款提醒」
   // ⚠️ 只在当天弹太迟了 —— 师傅得提前知道那天要小心停车、那天算加班费。
   //    提前 7 天开始预告，当天那张红卡照旧。
   const 快到的假期 = getUpcomingHolidays(7).filter(h => h.date !== sydneyTodayStr)
   // ⚠️ 上一版的表只写到 2026，过期之后【悄无声息地】什么都不提醒。
-  //    这行是为了不再发生同样的事。
   const 表要过期 = isHolidayTableStale()
-  const myOrders = getMyOrders()
-  const myStorageOrders = getMyStorageOrders()
-  const today = dayjs()
-  const sydneyTodayStr = today.format('YYYY-MM-DD')
 
   // 老板 12-05：「让喜喜每天抓取的天气信息加到师傅端」
   // ⚠️ 不走喜喜 —— 她在老板的 Mac 上，关机了师傅就没得看。详见 utils/weather.js
