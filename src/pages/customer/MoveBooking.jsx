@@ -813,8 +813,14 @@ export default function MoveBooking() {
                   const isFull   = avail && avail.available <= 0
                   const isLimited = avail && avail.available > 0 && avail.available < avail.capacity
                   const selected = form.timeSlot === slot
+                  // ⚠️ 老板 2026-12-22：「第一单 8-10 点这个时间会严重影响后面的时间，
+                  //    假设客人要求 10 点开始，我们就有很大概率赶不上下一单。
+                  //    所以早上最晚开始时间不能晚于 9 点，最好是 8 点」
+                  //    原来显示「08:00 准时到达」—— 意思对，但客人在微信里
+                  //    还是会听成「8 点到 12 点那档」然后要求 10 点。
+                  //    改成明确的区间，一眼看出上限在 9 点。
                   const slotLabel = idx === 0
-                    ? `${slot.split('–')[0]} 准时到达`
+                    ? `${slot.split('–')[0]}–09:00 到达`
                     : slot
                   return (
                     <button key={slot}

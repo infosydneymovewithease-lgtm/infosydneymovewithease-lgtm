@@ -578,7 +578,8 @@ export default function NewOrder() {
                   const isFull = avail && avail.available <= 0
                   const isLimited = avail && avail.available > 0 && avail.available < (avail.slot_capacity || avail.capacity)
                   const selected = form.startTime === slot
-                  const label = idx === 0 ? `${slot.split('–')[0]} 准时到达` : slot
+                  // 和客户端同一套说法（老板 12-22：「客户端口和后台的都应该一致」）
+                  const label = idx === 0 ? `${slot.split('–')[0]}–09:00 到达` : slot
                   return (
                     <button key={slot} type="button"
                       disabled={isFull}
@@ -609,6 +610,19 @@ export default function NewOrder() {
               {submitted && !form.startTime && (
                 <p className="text-red-500 text-xs mt-1">请选择到达时段</p>
               )}
+              {/* 老板 2026-12-22：「后台建立订单的时候客服应该可以选择任意时间段的」
+                  这条路本来就有（下面「实际约定时间」），但客服不一定知道 ——
+                  碰到「客人只能 10 点」时，她看着满格的时段表会以为接不了。 */}
+              {form.startTime === availableSlots[0] && (
+                <p className="text-xs mt-2 bg-amber-50 text-amber-800 rounded-lg px-3 py-2 leading-relaxed">
+                  🌅 <b>早班是 8 点到客人家，最晚不超过 9 点。</b>
+                  第一单晚一小时，当天后面几家都得跟着等。
+                </p>
+              )}
+              <p className="text-xs text-gray-400 mt-2">
+                客人要的时间不在上面这几档？选最接近的一档，
+                再到下面「<b>实际约定时间</b>」填具体几点 —— 师傅按那个到场。
+              </p>
             </Field>
           )}
 
